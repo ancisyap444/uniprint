@@ -51,14 +51,9 @@ return [
         'endpoint' => 'https://api.qrserver.com/v1/create-qr-code/',
     ],
 
-    // ---- External API 4: PayMongo (GCash in TEST mode) ----
-    // driver: 'simulated' = built-in fake e-wallet page (no keys needed)
-    //         'paymongo'  = real PayMongo Checkout API using your TEST keys (sk_test_...)
+    // ---- GCash payments are SIMULATED (practice e-wallet page, no real money) ----
     'payments' => [
-        'driver'            => 'simulated',
-        'paymongo_secret'   => '',
-        'paymongo_webhook_secret' => '',
-        'min_online_amount' => 20.00,          // PayMongo minimum is PHP 20.00
+        'min_online_amount' => 20.00,          // smallest order that can be paid by GCash
     ],
 
     // Path to a CA bundle for HTTPS calls. XAMPP on Windows often needs this.

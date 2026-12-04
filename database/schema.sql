@@ -121,8 +121,8 @@ CREATE TABLE print_jobs (
   price_breakdown TEXT NOT NULL,                          -- JSON lines shown on receipt
   payment_method  ENUM('cash','gcash') NOT NULL DEFAULT 'cash',
   payment_status  ENUM('unpaid','paid','refund_due','refunded') NOT NULL DEFAULT 'unpaid',
-  payment_ref     VARCHAR(80) NULL,                       -- PayMongo checkout session id / simulated ref
-  payment_txn_id  VARCHAR(80) NULL,                       -- PayMongo payment id (needed for refunds)
+  payment_ref     VARCHAR(80) NULL,                       -- simulated GCash checkout ref (SIM-...)
+  payment_txn_id  VARCHAR(80) NULL,                       -- simulated GCash payment id (SIMPAY-...)
   status          ENUM('pending_payment','queued','printing','ready','claimed','cancelled','unclaimed') NOT NULL,
   notes           VARCHAR(300) NULL,
   cancel_reason   VARCHAR(200) NULL,

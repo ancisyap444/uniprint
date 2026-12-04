@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace UniPrint\Core;
 
 /**
- * Small cURL client used to call EXTERNAL APIs (Brevo, Google, goQR.me, PayMongo).
+ * Small cURL client used to call EXTERNAL APIs (Brevo, Google, goQR.me).
  * Returns ['status' => int, 'json' => ?array, 'body' => string, 'error' => ?string].
  */
 final class Http

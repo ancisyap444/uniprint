@@ -7,7 +7,6 @@ use UniPrint\Core\Config;
 use UniPrint\Core\Database;
 use UniPrint\Core\Request;
 use UniPrint\Core\Validator;
-use UniPrint\Services\Payments;
 use UniPrint\Services\Pricing;
 use UniPrint\Services\Queue;
 
@@ -32,7 +31,6 @@ final class CatalogController
         return [
             'app_name' => Config::get('app_name'),
             'google_client_id' => Config::get('google.client_id') ?: null,
-            'payment_driver' => Payments::driver(),
             'min_online_amount' => (float) Config::get('payments.min_online_amount', 20),
             'max_upload_mb' => (int) Config::get('uploads.max_mb', 25),
         ];

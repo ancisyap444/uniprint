@@ -10,7 +10,7 @@
  *   3. runs unit tests (pricing, page ranges, PDF page counting, JWT)
  *   4. runs end-to-end tests through the real HTTP API: register, login, lockout, upload,
  *      quote, create job, queue, staff status changes, ERP stock, QR/PIN claim, GCash
- *      (simulated), refunds, role checks, admin analytics/ERP/CRM, feedback, webhooks.
+ *      (simulated), refunds, role checks, admin analytics/ERP/CRM, feedback.
  * Requires MySQL to be running.
  */
 declare(strict_types=1);
@@ -222,7 +222,11 @@ check('5 wrong passwords -> 401s, 6th -> 429 lockout', $codes[4] === 401 && $cod
 [$s] = api('POST', '/api/auth/login', ['email' => $lockEmail, 'password' => 'secret123']);
 check('locked account stays locked even with right password', $s === 429);
 [$s, $r] = api('POST', '/api/auth/google', ['credential' => 'x']);
-check('Google sign-in without client id -> 503 not configured', $s === 503);
+if ((string) \UniPrint\Core\Config::get('google.client_id') === '') {
+    check('Google sign-in without client id -> 503 not configured', $s === 503);
+} else {
+    check('Google sign-in with a fake token -> rejected (401, or 502 if offline)', in_array($s, [401, 502], true));
+}
 
 $staffLib = login('staff.lib@uniprint.local');
 $staffEng = login('staff.eng@uniprint.local');
@@ -307,7 +311,7 @@ check('claim -> claimed + paid', $s === 200 && $r['job']['status'] === 'claimed'
 [$s] = api('POST', '/api/staff/claim', ['ref' => $ref, 'pin' => $pin], $staffLib);
 check('claiming twice -> 409', $s === 409);
 
-section('API: GCash (simulated driver) + refund');
+section('API: GCash (simulated) + refund');
 [, $r] = pdfUpload($student, 15);
 $f2 = $r['file']['id'];
 [$s, $r] = api('POST', '/api/jobs', ['file_id' => $f2, 'station_id' => $lib, 'payment_method' => 'gcash', 'rush' => true], $student);
@@ -367,10 +371,6 @@ api('PATCH', '/api/staff/station', ['status' => 'open'], $staffEng);
 check('GET /api/admin/logs shows logged requests', $s === 200 && count($r['requests']) > 10);
 [$s, $r] = api('GET', '/api/me/stats', null, $student);
 check('GET /api/me/stats -> eco stats', $s === 200 && $r['stats']['sheets_saved'] >= 6);
-
-section('API: webhooks');
-[$s] = api('POST', '/api/webhooks/paymongo', ['data' => ['attributes' => ['type' => 'checkout_session.payment.paid']]]);
-check('webhook without valid signature -> 401', $s === 401);
 
 section('External API: goQR.me (needs internet)');
 [$s, $r] = api('GET', "/api/jobs/$ref/qr", null, $student);

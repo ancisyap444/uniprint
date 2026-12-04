@@ -16,7 +16,7 @@ Students upload a PDF or photo and see the exact price before paying. **ColorSen
 | Frontend | HTML, CSS, vanilla JavaScript (no build step), PDF.js, html5-qrcode |
 | Backend | PHP 8 REST API (no framework): router, JWT authentication, validation, uniform JSON errors |
 | Database | MySQL / MariaDB (XAMPP) |
-| External APIs | Brevo (email), Google Identity Services (sign-in), goQR.me (QR codes), PayMongo (GCash, test mode) |
+| External APIs | Brevo (email), Google Identity Services (sign-in), goQR.me (QR codes). GCash payment is simulated (no real money). |
 | Docs | OpenAPI 3 + Swagger UI at `/docs/` |
 
 ## Run it locally (Windows + XAMPP)
@@ -49,7 +49,6 @@ The app runs out of the box with XAMPP defaults. To add real keys, copy `config/
 |---|---|---|
 | `brevo.api_key`, `brevo.sender_email` | Email notifications | Emails are logged as "skipped" (see Admin, then API activity) |
 | `google.client_id` | "Sign in with Google" | The Google button is hidden |
-| `payments.driver = 'paymongo'` + `paymongo_secret` (`sk_test_...`) | Real GCash test checkout | A built-in practice checkout is used instead |
 | `jwt_secret` | Signing login tokens | A development secret is used. **Change it on the live server.** |
 
 ## Project structure
@@ -58,7 +57,7 @@ The app runs out of the box with XAMPP defaults. To add real keys, copy `config/
 api/            index.php (front controller) and routes.php (every endpoint)
 src/Core/       Router, Request, Response, Database (PDO), Jwt, Validator, Http (cURL)
 src/Middleware/ AuthMiddleware (JWT + role check)
-src/Controllers/ Auth, Catalog, File, Job, Staff, Admin, Notification, Feedback, Webhook
+src/Controllers/ Auth, Catalog, File, Job, Staff, Admin, Notification, Feedback
 src/Services/   Pricing, Queue, Jobs (status rules), Erp, Mailer, Notifier, QrService, Payments, GoogleAuth, Maintenance
 database/       schema.sql and install.php
 app/            student pages      staff/  queue board      admin/  admin console

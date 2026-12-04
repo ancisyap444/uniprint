@@ -35,9 +35,6 @@
     },
     {
       "name": "Admin"
-    },
-    {
-      "name": "Webhooks"
     }
   ],
   "components": {
@@ -1062,79 +1059,12 @@
         ]
       }
     },
-    "/api/jobs/{ref}/verify-payment": {
-      "post": {
-        "tags": [
-          "Student"
-        ],
-        "summary": "Ask the API to confirm the payment with PayMongo after returning",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or expired token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Signed in with the wrong role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "description": "Requires a JWT. Students only.",
-        "parameters": [
-          {
-            "name": "ref",
-            "in": "path",
-            "required": true,
-            "description": "Job reference",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      }
-    },
     "/api/jobs/{ref}/simulate-payment": {
       "post": {
         "tags": [
           "Student"
         ],
-        "summary": "Practice-mode checkout (only when the payment driver is 'simulated')",
+        "summary": "Simulated GCash checkout: pay or decline (no real money)",
         "responses": {
           "200": {
             "description": "OK",
@@ -3118,54 +3048,6 @@
           }
         ],
         "description": "Requires a JWT. Admins only."
-      }
-    },
-    "/api/webhooks/paymongo": {
-      "post": {
-        "tags": [
-          "Webhooks"
-        ],
-        "summary": "PayMongo payment events (verified by the Paymongo-Signature header, not JWT)",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation failed (see error.fields)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "example": {
-                  "data": {
-                    "attributes": {
-                      "type": "checkout_session.payment.paid"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
       }
     }
   }

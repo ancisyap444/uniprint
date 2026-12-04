@@ -166,7 +166,6 @@ final class JobController
             'SELECT status, note, created_at FROM job_events WHERE job_id = ? ORDER BY id ASC',
             [$job['id']]
         );
-        $out['payment_driver'] = Payments::driver();
         return ['job' => $out];
     }
 
@@ -191,25 +190,9 @@ final class JobController
         return ['next' => ['action' => 'pay'] + Payments::startCheckout($job)];
     }
 
-    /** POST /api/jobs/{ref}/verify-payment — after returning from PayMongo, ask PayMongo if it was paid. */
-    public function verifyPayment(Request $r): array
-    {
-        $job = $this->ownedJob($r, true);
-        if ($job['status'] === 'pending_payment' && Payments::driver() === 'paymongo' && $job['payment_ref']) {
-            $paymentId = Payments::fetchPaidPaymentId($job['payment_ref']);
-            if ($paymentId !== null) {
-                $job = Jobs::transition($job, 'queued', $r->userId(), ['payment_txn_id' => $paymentId]);
-            }
-        }
-        return ['paid' => $job['payment_status'] === 'paid', 'job' => Jobs::present(Jobs::find($job['ref']), true)];
-    }
-
-    /** POST /api/jobs/{ref}/simulate-payment { action: "pay" | "fail" } — practice checkout (simulated driver only). */
+    /** POST /api/jobs/{ref}/simulate-payment { action: "pay" | "fail" } — the simulated GCash checkout. */
     public function simulatePayment(Request $r): array
     {
-        if (Payments::driver() !== 'simulated') {
-            throw ApiException::forbidden('Simulated payments are disabled because real PayMongo test payments are configured.');
-        }
         $d = Validator::check($r->body(), ['action' => 'required|in:pay,fail']);
         $job = $this->ownedJob($r, true);
         if ($job['status'] !== 'pending_payment') {

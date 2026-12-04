@@ -14,7 +14,6 @@ use UniPrint\Controllers\FileController;
 use UniPrint\Controllers\JobController;
 use UniPrint\Controllers\NotificationController;
 use UniPrint\Controllers\StaffController;
-use UniPrint\Controllers\WebhookController;
 use UniPrint\Core\Router;
 
 $router = new Router();
@@ -45,7 +44,6 @@ $router->get('/api/jobs',                          [JobController::class, 'index
 $router->get('/api/jobs/{ref}',                    [JobController::class, 'show'], $any);
 $router->post('/api/jobs/{ref}/cancel',            [JobController::class, 'cancel'], $student);
 $router->post('/api/jobs/{ref}/checkout',          [JobController::class, 'checkout'], $student);
-$router->post('/api/jobs/{ref}/verify-payment',    [JobController::class, 'verifyPayment'], $student);
 $router->post('/api/jobs/{ref}/simulate-payment',  [JobController::class, 'simulatePayment'], $student);
 $router->post('/api/jobs/{ref}/reprint',           [JobController::class, 'reprint'], $student);
 $router->get('/api/jobs/{ref}/qr',                 [JobController::class, 'qr'], $student);
@@ -80,8 +78,5 @@ $router->post('/api/admin/tickets/{id}/reply',     [AdminController::class, 'rep
 $router->get('/api/admin/stations',                [AdminController::class, 'stations'], $admin);
 $router->patch('/api/admin/stations/{id}',         [AdminController::class, 'updateStation'], $admin);
 $router->get('/api/admin/logs',                    [AdminController::class, 'logs'], $admin);
-
-// ---- Incoming webhooks (verified by signature, not JWT) -----------------
-$router->post('/api/webhooks/paymongo',            [WebhookController::class, 'paymongo']);
 
 return $router;

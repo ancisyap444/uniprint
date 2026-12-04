@@ -5,7 +5,6 @@
      GET  /api/jobs/{ref}/qr              pickup QR code (made by the goQR.me API, cached)
      POST /api/jobs/{ref}/cancel          cancel before printing starts
      POST /api/jobs/{ref}/checkout        restart a GCash payment
-     POST /api/jobs/{ref}/verify-payment  after returning from PayMongo
      POST /api/jobs/{ref}/reprint         print again
    ===================================================================== */
 (async function () {
@@ -226,17 +225,6 @@
     }
   }));
 
-  // Returning from PayMongo: ask our API to confirm the payment with PayMongo
-  if (params.get('paid')) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const res = await API.post(`/api/jobs/${ref}/verify-payment`);
-        if (res.paid) { UI.toast('Payment received. Your job is in the queue.', 'ok'); break; }
-      } catch { /* keep trying */ }
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-    history.replaceState(null, '', `/app/job.html?ref=${ref}`);
-  }
   if (params.get('cancelled')) UI.toast('Payment was not completed. You can try again.', 'error');
 
   await load();

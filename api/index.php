@@ -23,7 +23,7 @@ $started = microtime(true);
 // ---- CORS: lets Postman, Thunder Client and other origins call the API ----
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, Paymongo-Signature');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('X-Content-Type-Options: nosniff');
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {   // browser "preflight" check
