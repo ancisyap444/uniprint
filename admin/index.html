@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link rel="stylesheet" href="/assets/css/admin.css">
+</head>
+<body>
+  <div class="wrap admin">
+    <nav class="side-nav" aria-label="Admin sections">
+      <a href="#dashboard">Dashboard</a>
+      <span class="grp">ERP</span>
+      <a href="#inventory">Inventory</a>
+      <a href="#sales">Sales ledger</a>
+      <a href="#pricing">Pricing</a>
+      <span class="grp">CRM</span>
+      <a href="#customers">Customers</a>
+      <a href="#feedback">Feedback <span class="count" id="openTickets"></span></a>
+      <span class="grp">System</span>
+      <a href="#stations">Stations</a>
+      <a href="#logs">API activity</a>
+    </nav>
+    <main id="view" class="admin-main" tabindex="-1"><div class="skeleton" style="height:300px"></div></main>
+  </div>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <dialog id="customerDialog" style="max-width:min(720px, calc(100vw - 2rem))">
+    <div class="dialog-body" id="customerBody"></div>
+    <div class="dialog-foot"><button class="btn btn-ghost" id="customerClose">Close</button></div>
+  </dialog>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/charts.js"></script>
+  <script src="/assets/js/pages/admin.js"></script>
+</body>
+</html>

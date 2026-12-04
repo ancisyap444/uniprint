@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+  <div class="auth">
+    <aside class="auth-art">
+      <a class="brand" href="/"><span class="inkmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>UniPrint</a>
+      <h2 class="display">Pay color prices only for color pages.</h2>
+      <p style="color:#B9BFCC;max-width:36ch">ColorSense checks every page of your file. Pages with charts or photos are charged as color; everything else prints at the black &amp; white rate.</p>
+      <svg class="halftone" viewBox="0 0 400 400" aria-hidden="true">
+        <defs>
+          <pattern id="rc" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="5" fill="#009FE3"/></pattern>
+          <pattern id="rm" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="8" cy="8" r="4" fill="#E5007E"/></pattern>
+        </defs>
+        <circle cx="210" cy="210" r="160" fill="url(#rc)" opacity=".5"/>
+        <circle cx="250" cy="260" r="130" fill="url(#rm)" opacity=".65"/>
+      </svg>
+    </aside>
+
+    <main class="auth-form">
+      <form id="registerForm" novalidate>
+        <h1 class="display" style="font-size:var(--fs-3xl);margin-bottom:.5rem">Create your account</h1>
+        <p class="muted" style="margin-bottom:1.5rem">Already have one? <a href="/login.html">Sign in</a></p>
+        <div class="form-error" role="alert" hidden></div>
+
+        <div class="field">
+          <label for="name">Full name</label>
+          <input class="input" id="name" name="name" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="email">School email</label>
+          <input class="input" id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="row" style="align-items:start">
+          <div class="field" style="flex:1;min-width:140px">
+            <label for="student_no">Student number</label>
+            <input class="input" id="student_no" name="student_no" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="field" style="flex:1.4;min-width:170px">
+            <label for="department">Department</label>
+            <select class="select" id="department" name="department">
+              <option value="">Choose one</option>
+              <option>Computer Science</option><option>Information Technology</option><option>Engineering</option>
+              <option>Architecture</option><option>Business</option><option>Nursing</option><option>Education</option>
+              <option>Psychology</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <span class="hint">At least 8 characters.</span>
+        </div>
+        <button class="btn btn-block btn-lg" type="submit" id="registerBtn">Create account</button>
+      </form>
+    </main>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script>
+    /* Register: POST /api/auth/register -> 201 Created { token, user } */
+    (function () {
+      const form = document.getElementById('registerForm');
+      const next = UI.params().get('next');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        UI.clearErrors(form);
+        await UI.busy(document.getElementById('registerBtn'), async () => {
+          try {
+            const session = await API.post('/api/auth/register', UI.formData(form));
+            API.setSession(session.token, session.user);
+            location.href = next || '/app/';
+          } catch (err) {
+            UI.showError(err, form);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

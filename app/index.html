@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .hello { display: grid; gap: 1.5rem; align-items: end; margin-bottom: 2rem; }
+    @media (min-width: 760px) { .hello { grid-template-columns: 1fr auto; } }
+    .hello h1 { font-size: clamp(2.4rem, 6vw, 3.6rem); }
+    .mini-stations { display: grid; gap: .5rem; }
+    .mini-station { display: grid; grid-template-columns: 1fr auto; gap: .5rem; padding: .8rem 0; border-top: 1px solid var(--rule); }
+    .mini-station:first-child { border-top: 0; }
+    .mini-station b.num { font-size: var(--fs-lg); }
+  </style>
+</head>
+<body>
+  <main class="wrap page">
+    <div class="hello">
+      <div>
+        <h1 class="display" id="hello">Hello</h1>
+        <p class="muted" style="margin:.4rem 0 0" id="helloSub">Here's what's happening with your prints.</p>
+      </div>
+      <a class="btn btn-ink btn-lg" href="/app/print.html">Start a print job</a>
+    </div>
+
+    <div class="grid-2">
+      <section>
+        <div class="section-title"><h2>In progress</h2><a class="small" href="/app/jobs.html">All jobs</a></div>
+        <div class="joblist" id="active"><div class="skeleton"></div><div class="skeleton"></div></div>
+      </section>
+      <aside class="stack">
+        <section class="sheet">
+          <h3>Station queues</h3>
+          <div class="mini-stations" id="stations"><div class="skeleton"></div></div>
+        </section>
+        <section class="sheet" id="ecoCard" hidden>
+          <div class="spread"><h3>Your paper savings</h3><span id="badge" class="tag"></span></div>
+          <dl class="kv" id="eco" style="margin-top:1rem"></dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/pages/home.js"></script>
+</body>
+</html>

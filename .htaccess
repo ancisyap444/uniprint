@@ -1,0 +1,23 @@
+# UniPrint — Apache configuration (XAMPP / school server)
+Options -Indexes
+DirectoryIndex index.html index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pass the Authorization header to PHP (some Apache setups drop it otherwise)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Block private folders: source code, config (secrets), uploads, database dumps, tests
+    RewriteRule ^(src|config|storage|database|tests)(/|$) - [F,L]
+    RewriteRule (^|/)\.(git|env) - [F,L]
+
+    # Send every /api/... request to the front controller
+    RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+</IfModule>
+
+# Never serve these file types directly
+<FilesMatch "\.(sql|md|log|example\.php)$">
+    Require all denied
+</FilesMatch>

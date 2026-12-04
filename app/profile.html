@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .stars { display: inline-flex; flex-direction: row-reverse; gap: .15rem; }
+    .stars input { position: absolute; opacity: 0; }
+    .stars label { font-size: 1.8rem; line-height: 1; color: var(--rule-strong); cursor: pointer; }
+    .stars label:hover, .stars label:hover ~ label, .stars input:checked ~ label { color: var(--magenta); }
+    .stars input:focus-visible + label { box-shadow: var(--focus); border-radius: 4px; }
+    .ticket { padding: 1rem 0; border-top: 1px solid var(--rule); }
+    .ticket:first-child { border-top: 0; }
+    .reply { margin-top: .6rem; padding: .75rem .9rem; background: var(--cyan-wash); border-radius: var(--r-ctl); font-size: var(--fs-sm); }
+    .eco-big { font-size: var(--fs-5xl); font-variation-settings: "wdth" 68; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <main class="wrap page">
+    <div class="page-head"><div><h1 class="display">Profile</h1></div></div>
+
+    <div class="grid-2">
+      <div class="stack">
+        <section class="sheet">
+          <div class="spread" style="align-items:start">
+            <div>
+              <div class="eco-big" id="sheetsSaved">0</div>
+              <p class="muted" style="margin:.4rem 0 0">sheets saved by printing on both sides</p>
+            </div>
+            <span class="tag" id="badge"></span>
+          </div>
+          <dl class="kv" id="stats" style="margin-top:1.25rem"></dl>
+        </section>
+
+        <section class="sheet" id="feedback">
+          <h2>Send feedback</h2>
+          <p class="muted small">Tell the print team what went well or what to fix. Replies show up here and in your email.</p>
+          <form id="fbForm" novalidate>
+            <div class="form-error" role="alert" hidden></div>
+            <div class="field">
+              <span class="label">Rating</span>
+              <div class="stars" role="radiogroup" aria-label="Rating">
+                <input type="radio" id="s5" name="rating" value="5"><label for="s5" title="5 stars">★</label>
+                <input type="radio" id="s4" name="rating" value="4"><label for="s4" title="4 stars">★</label>
+                <input type="radio" id="s3" name="rating" value="3"><label for="s3" title="3 stars">★</label>
+                <input type="radio" id="s2" name="rating" value="2"><label for="s2" title="2 stars">★</label>
+                <input type="radio" id="s1" name="rating" value="1"><label for="s1" title="1 star">★</label>
+              </div>
+            </div>
+            <div class="field"><label for="subject">Subject</label><input class="input" id="subject" name="subject" maxlength="120" required></div>
+            <div class="field"><label for="message">Message</label><textarea class="textarea" id="message" name="message" maxlength="2000" required></textarea></div>
+            <div class="field"><label for="job_ref">Job reference <span class="muted">(optional)</span></label><input class="input" id="job_ref" name="job_ref" placeholder="UP-XXXXXX" maxlength="12" style="max-width:200px"></div>
+            <button class="btn" type="submit" id="fbBtn">Send feedback</button>
+          </form>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="sheet">
+          <h3>Account</h3>
+          <form id="meForm" novalidate>
+            <div class="field"><label for="name">Name</label><input class="input" id="name" name="name"></div>
+            <div class="field"><label for="emailRo">Email</label><input class="input" id="emailRo" disabled></div>
+            <div class="field"><label for="student_no">Student number</label><input class="input" id="student_no" name="student_no"></div>
+            <div class="field"><label for="department">Department</label><input class="input" id="department" name="department"></div>
+            <button class="btn btn-ghost" type="submit" id="meBtn">Save changes</button>
+          </form>
+        </section>
+        <section class="sheet">
+          <h3>Your feedback</h3>
+          <div id="tickets"><p class="muted small">Loading…</p></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script>
+    /* GET/PATCH /api/auth/me, GET /api/me/stats, POST/GET /api/feedback */
+    (async function () {
+      UI.requireAuth(['student']);
+      UI.mountShell('profile');
+      const fb = document.getElementById('fbForm');
+      const me = document.getElementById('meForm');
+      const pre = UI.params().get('feedback');
+      if (pre) { fb.job_ref.value = pre; fb.subject.value = `About job ${pre}`; }
+
+      API.get('/api/auth/me').then(({ user }) => {
+        document.getElementById('name').value = user.name; document.getElementById('emailRo').value = user.email;
+        me.student_no.value = user.student_no || ''; me.department.value = user.department || '';
+      });
+      me.addEventListener('submit', async (e) => {
+        e.preventDefault(); UI.clearErrors(me);
+        await UI.busy(document.getElementById('meBtn'), async () => {
+          try {
+            const { user } = await API.patch('/api/auth/me', UI.formData(me));
+            API.setSession(API.token(), { ...API.user(), ...user });
+            UI.toast('Changes saved.', 'ok');
+          } catch (err) { UI.showError(err, me); }
+        });
+      });
+
+      API.get('/api/me/stats').then(({ stats }) => {
+        document.getElementById('sheetsSaved').textContent = UI.int(stats.sheets_saved);
+        document.getElementById('badge').textContent = `${stats.badge.icon} ${stats.badge.name}`;
+        document.getElementById('stats').innerHTML = `
+          <dt>Jobs</dt><dd class="num">${UI.int(stats.jobs)}</dd>
+          <dt>Pages printed</dt><dd class="num">${UI.int(stats.pages_printed)}</dd>
+          <dt>Color pages</dt><dd class="num">${UI.int(stats.color_pages)}</dd>
+          <dt>Sheets used</dt><dd class="num">${UI.int(stats.sheets_used)}</dd>
+          <dt>Total spent</dt><dd class="num">${UI.peso(stats.total_spent)}</dd>`;
+      });
+
+      async function loadTickets() {
+        const { tickets } = await API.get('/api/feedback');
+        document.getElementById('tickets').innerHTML = tickets.length ? tickets.map((t) => `
+          <div class="ticket">
+            <div class="spread"><b>${UI.esc(t.subject)}</b>${UI.chip(t.status)}</div>
+            <p class="small muted" style="margin:.25rem 0 0">${t.rating ? '★'.repeat(t.rating) + ' ' : ''}${UI.date(t.created_at)}${t.job_ref ? ', ' + UI.esc(t.job_ref) : ''}</p>
+            <p class="small" style="margin:.4rem 0 0">${UI.esc(t.message)}</p>
+            ${t.admin_reply ? `<div class="reply"><b>UniPrint replied</b><br>${UI.esc(t.admin_reply)}</div>` : ''}
+          </div>`).join('') : '<p class="muted small">Feedback you send will appear here with our replies.</p>';
+      }
+      fb.addEventListener('submit', async (e) => {
+        e.preventDefault(); UI.clearErrors(fb);
+        const body = UI.formData(fb);
+        if (!body.rating) delete body.rating;
+        await UI.busy(document.getElementById('fbBtn'), async () => {
+          try {
+            await API.post('/api/feedback', body);
+            fb.reset();
+            UI.toast('Feedback sent. Thank you!', 'ok');
+            loadTickets();
+          } catch (err) { UI.showError(err, fb); }
+        });
+      });
+      loadTickets();
+      if (location.hash === '#feedback') document.getElementById('subject').focus();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Queue board — UniPrint Staff</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .console-head { display: grid; gap: 1.25rem; margin-bottom: 1.5rem; }
+    @media (min-width: 980px) { .console-head { grid-template-columns: 1fr auto; align-items: end; } }
+    .today { display: flex; gap: 2rem; }
+    .today div { line-height: 1.1; }
+    .today b { display: block; font-size: var(--fs-2xl); font-variation-settings: "wdth" 70; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .today span { font-size: var(--fs-xs); color: var(--graphite); }
+    .board { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    @media (min-width: 900px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .col { background: #EDF0F4; border-radius: var(--r-sheet); padding: .75rem; min-height: 200px; border-top: 5px solid var(--rule-strong); }
+    .col[data-col="queued"] { border-top-color: var(--cyan); }
+    .col[data-col="printing"] { border-top-color: var(--magenta); }
+    .col[data-col="ready"] { border-top-color: var(--yellow); }
+    .col > header { display: flex; justify-content: space-between; align-items: baseline; padding: .25rem .25rem .75rem; }
+    .col > header b { font-size: var(--fs-lg); }
+    .col .count { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .cards { display: grid; gap: .6rem; }
+    .jcard { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-ctl); padding: .9rem; display: grid; gap: .55rem; }
+    .jcard.rush { box-shadow: inset 4px 0 0 var(--magenta); }
+    .jcard .top { display: flex; justify-content: space-between; gap: .5rem; align-items: start; }
+    .jcard .pos { font-size: var(--fs-xl); font-variation-settings: "wdth" 70; font-weight: 800; line-height: 1; }
+    .jcard .specs { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .jcard .acts { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .jcard .acts .btn { flex: 1; }
+    .waiting-pay { margin-top: .75rem; padding: .6rem .75rem; border: 1px dashed var(--rule-strong); border-radius: var(--r-ctl); font-size: var(--fs-xs); color: var(--graphite); }
+    #reader { width: 100%; border-radius: var(--r-ctl); overflow: hidden; background: #000; min-height: 220px; }
+    .collect { padding: 1rem; border-radius: var(--r-ctl); background: var(--yellow); text-align: center; }
+    .collect b { display: block; font-size: var(--fs-3xl); font-variation-settings: "wdth" 70; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .lower { display: grid; gap: 1.5rem; margin-top: 2rem; }
+    @media (min-width: 900px) { .lower { grid-template-columns: 1.6fr 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap page">
+    <div class="console-head">
+      <div>
+        <div class="row" style="margin-bottom:.5rem">
+          <select class="select" id="stationPick" style="width:auto;min-height:36px" hidden aria-label="Station"></select>
+          <span id="stationChip"></span>
+        </div>
+        <h1 class="display" id="stationName">Queue board</h1>
+        <div class="row" style="margin-top:1rem">
+          <label class="small" for="stationStatus">Station status</label>
+          <select class="select" id="stationStatus" style="width:auto;min-height:38px">
+            <option value="open">Open, taking jobs</option>
+            <option value="out_of_paper">Out of paper</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+      </div>
+      <div class="stack" style="--gap:.9rem">
+        <div class="today" id="today"></div>
+        <div class="row">
+          <button class="btn btn-lg" id="scanBtn" style="background:var(--yellow);color:var(--toner);border-color:var(--yellow)">Scan pickup QR</button>
+          <button class="btn btn-ghost btn-lg" id="pinBtn">Enter PIN</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="board" id="board">
+      <section class="col" data-col="queued"><header><b>In queue</b><span class="count" id="c-queued">0</span></header><div class="cards" id="queued"></div><div id="pending"></div></section>
+      <section class="col" data-col="printing"><header><b>Printing</b><span class="count" id="c-printing">0</span></header><div class="cards" id="printing"></div></section>
+      <section class="col" data-col="ready"><header><b>Ready for pickup</b><span class="count" id="c-ready">0</span></header><div class="cards" id="ready"></div></section>
+    </div>
+
+    <div class="lower">
+      <section class="sheet">
+        <h3>Finished in the last 12 hours</h3>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Student</th><th>Status</th><th class="right">Amount</th><th class="right">Time</th></tr></thead><tbody id="done"></tbody></table></div>
+      </section>
+      <section class="sheet">
+        <h3>Supplies at this station</h3>
+        <div id="inventory" class="stack" style="--gap:.9rem"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Pickup dialog: camera scan or ref + PIN, then hand over -->
+  <dialog id="pickupDialog">
+    <div class="dialog-body">
+      <div class="spread" style="margin-bottom:1rem"><h3 id="pickupTitle">Scan pickup QR</h3><button class="btn btn-ghost btn-sm" id="closePickup">Close</button></div>
+      <div id="scanArea">
+        <div id="reader"></div>
+        <p class="small muted" style="margin:.6rem 0 0">Point the camera at the student's QR code.</p>
+      </div>
+      <form id="pinForm" hidden novalidate>
+        <div class="field"><label for="pinRef">Job reference</label><input class="input" id="pinRef" name="ref" placeholder="UP-XXXXXX" autocomplete="off" style="text-transform:uppercase"></div>
+        <div class="field"><label for="pinCode">4-digit PIN</label><input class="input" id="pinCode" name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+        <button class="btn btn-block" type="submit" id="pinLookup">Find job</button>
+      </form>
+      <div id="pickupResult" hidden></div>
+    </div>
+  </dialog>
+
+  <dialog id="cancelDialog">
+    <form class="dialog-body" id="cancelForm" novalidate>
+      <h3 style="margin-bottom:.5rem">Cancel <span id="cancelRef"></span>?</h3>
+      <p class="muted small">The student is notified with your reason. Paid GCash jobs are refunded.</p>
+      <div class="field"><label for="reason">Reason</label><input class="input" id="reason" name="reason" maxlength="200" placeholder="e.g. The file has missing pages" required></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" type="button" id="cancelKeep">Keep job</button><button class="btn btn-danger" type="submit" id="cancelGo">Cancel job</button></div>
+    </form>
+  </dialog>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/pages/staff.js"></script>
+</body>
+</html>

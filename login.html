@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+  <div class="auth">
+    <aside class="auth-art">
+      <a class="brand" href="/"><span class="inkmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>UniPrint</a>
+      <h2 class="display">Your prints, waiting at the counter.</h2>
+      <p style="color:#B9BFCC;max-width:36ch">Students upload and track jobs. Station staff run the queue. Admins see stock, sales and feedback. One sign-in for all of them.</p>
+      <svg class="halftone" viewBox="0 0 400 400" aria-hidden="true">
+        <defs>
+          <pattern id="dc" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="5" fill="#009FE3"/></pattern>
+          <pattern id="dm" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="8" cy="8" r="4" fill="#E5007E"/></pattern>
+          <pattern id="dy" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="8" cy="8" r="4" fill="#FFD200"/></pattern>
+        </defs>
+        <circle cx="200" cy="200" r="170" fill="url(#dc)" opacity=".55"/>
+        <circle cx="260" cy="240" r="140" fill="url(#dm)" opacity=".6"/>
+        <circle cx="170" cy="290" r="110" fill="url(#dy)" opacity=".7"/>
+      </svg>
+    </aside>
+
+    <main class="auth-form">
+      <form id="loginForm" novalidate>
+        <h1 class="display" style="font-size:var(--fs-3xl);margin-bottom:.5rem">Sign in</h1>
+        <p class="muted" style="margin-bottom:1.5rem">New here? <a href="/register.html" id="registerLink">Create a student account</a></p>
+        <div class="form-error" role="alert" hidden></div>
+
+        <div class="field">
+          <label for="email">Email</label>
+          <input class="input" id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-block btn-lg" type="submit" id="loginBtn">Sign in</button>
+
+        <div id="googleBox" hidden>
+          <div class="or">or</div>
+          <div id="googleBtn" style="display:flex;justify-content:center"></div>
+        </div>
+
+        <div class="demo-accounts">
+          <b style="color:var(--toner)">Demo accounts</b> (password <code>UniPrint@2026</code>)<br>
+          <button type="button" data-email="student@uniprint.local">Student</button>,
+          <button type="button" data-email="staff.lib@uniprint.local">Library staff</button>,
+          <button type="button" data-email="staff.eng@uniprint.local">Engineering staff</button>,
+          <button type="button" data-email="admin@uniprint.local">Admin</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/pages/login.js"></script>
+</body>
+</html>

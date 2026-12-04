@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My jobs — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+  <main class="wrap page">
+    <div class="page-head">
+      <div><h1 class="display">My jobs</h1><p class="muted">Your last 50 print jobs.</p></div>
+      <div class="seg" role="radiogroup" aria-label="Filter">
+        <label><input type="radio" name="scope" value="all" checked><span>All</span></label>
+        <label><input type="radio" name="scope" value="active"><span>In progress</span></label>
+        <label><input type="radio" name="scope" value="history"><span>Finished</span></label>
+      </div>
+    </div>
+    <div class="joblist" id="list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+  </main>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script>
+    /* GET /api/jobs?scope=all|active|history */
+    (async function () {
+      UI.requireAuth(['student']);
+      UI.mountShell('jobs');
+      const list = document.getElementById('list');
+      const row = (j) => {
+        const q = j.queue || {};
+        const detail = j.status === 'queued' && q.position ? `#${q.position} in line` : `${j.station.name}, ${UI.date(j.timestamps.created_at)}`;
+        return `<a class="jobrow" href="/app/job.html?ref=${encodeURIComponent(j.ref)}" data-s="${j.status}">
+          <span class="bar" aria-hidden="true"></span>
+          <span class="t"><b>${UI.esc(j.title)}</b><span>${UI.esc(j.ref)}, ${j.pages_selected} ${j.pages_selected === 1 ? 'page' : 'pages'}, ${UI.modeLabel(j.options.color_mode)}. ${UI.esc(detail)}</span></span>
+          <span class="r">${UI.chip(j.status, j.status_label)}<span class="small num">${UI.peso(j.amount)}</span></span></a>`;
+      };
+      async function load() {
+        const scope = document.querySelector('input[name="scope"]:checked').value;
+        try {
+          const { jobs } = await API.get('/api/jobs?scope=' + scope);
+          list.innerHTML = jobs.length ? jobs.map(row).join('') : `
+            <div class="empty"><h3>${scope === 'history' ? 'No finished jobs yet' : 'No jobs here'}</h3>
+            <p>Jobs you send to a print station will appear in this list.</p><a class="btn" href="/app/print.html">Start a print job</a></div>`;
+        } catch (err) { list.innerHTML = `<p class="form-error">${UI.esc(err.message)}</p>`; }
+      }
+      document.querySelectorAll('input[name="scope"]').forEach((r) => r.addEventListener('change', load));
+      load();
+      UI.poll(load, 10000);
+    })();
+  </script>
+</body>
+</html>

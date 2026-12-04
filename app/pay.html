@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice checkout — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    body { background: var(--toner); }
+    .checkout { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+    .card { width: 100%; max-width: 400px; background: var(--sheet); border-radius: 14px; overflow: hidden; }
+    .card header { padding: 1.25rem 1.5rem; background: var(--cyan-wash); border-bottom: 1px solid var(--rule); }
+    .card .body { padding: 1.5rem; }
+    .amount { font-size: var(--fs-4xl); font-variation-settings: "wdth" 70; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .sandbox { display: inline-block; padding: .15rem .55rem; border-radius: 99px; background: var(--yellow); font-size: var(--fs-xs); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="checkout">
+    <div class="card" id="card">
+      <header>
+        <div class="spread"><b>E-wallet checkout</b><span class="sandbox">Practice mode</span></div>
+        <p class="xsmall muted" style="margin:.35rem 0 0">No real money moves. This stands in for GCash when PayMongo test keys are not set up.</p>
+      </header>
+      <div class="body" id="body"><div class="skeleton"></div></div>
+    </div>
+  </main>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script>
+    /* Simulated GCash checkout: POST /api/jobs/{ref}/simulate-payment { action: "pay" | "fail" } */
+    (async function () {
+      UI.requireAuth(['student']);
+      const ref = UI.params().get('ref');
+      const body = document.getElementById('body');
+      let job;
+      try {
+        ({ job } = await API.get(`/api/jobs/${encodeURIComponent(ref)}`));
+      } catch (err) {
+        body.innerHTML = `<p>${UI.esc(err.message)}</p><a class="btn" href="/app/jobs.html">Back to my jobs</a>`;
+        return;
+      }
+      if (job.status !== 'pending_payment') { location.href = `/app/job.html?ref=${ref}`; return; }
+
+      body.innerHTML = `
+        <p class="muted small" style="margin:0">Pay UniPrint Services</p>
+        <div class="amount" style="margin:.4rem 0 1rem">${UI.peso(job.amount)}</div>
+        <dl class="kv" style="margin-bottom:1.5rem">
+          <dt>Reference</dt><dd class="num">${UI.esc(job.ref)}</dd>
+          <dt>For</dt><dd>${UI.esc(job.title)}</dd>
+          <dt>Pick up at</dt><dd>${UI.esc(job.station.name)}</dd>
+        </dl>
+        <div class="field">
+          <label for="mpin">Wallet PIN (any 4 digits)</label>
+          <input class="input" id="mpin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+        </div>
+        <button class="btn btn-lg btn-block" id="payBtn" style="background:var(--cyan-ink);border-color:var(--cyan-ink)">Pay ${UI.peso(job.amount)}</button>
+        <button class="btn btn-ghost btn-block" id="failBtn" style="margin-top:.5rem">Decline payment</button>
+        <a class="small" href="/app/job.html?ref=${encodeURIComponent(ref)}&cancelled=1" style="display:block;text-align:center;margin-top:1rem">Go back without paying</a>`;
+
+      async function send(action, btn) {
+        await UI.busy(btn, async () => {
+          try {
+            const res = await API.post(`/api/jobs/${encodeURIComponent(ref)}/simulate-payment`, { action });
+            if (res.paid) {
+              body.innerHTML = `<div style="text-align:center;padding:1rem 0"><div class="amount" style="color:var(--ok)">Paid</div><p class="muted" style="margin-top:.75rem">Taking you back to your job…</p></div>`;
+              setTimeout(() => { location.href = `/app/job.html?ref=${ref}&new=1`; }, 1100);
+            } else {
+              UI.toast('Payment declined. Nothing was charged.', 'error');
+            }
+          } catch (err) { UI.showError(err); }
+        });
+      }
+      document.getElementById('payBtn').addEventListener('click', (e) => {
+        if (!/^\d{4}$/.test(document.getElementById('mpin').value)) { UI.toast('Enter any 4 digits as the wallet PIN.', 'error'); return; }
+        send('pay', e.currentTarget);
+      });
+      document.getElementById('failBtn').addEventListener('click', (e) => send('fail', e.currentTarget));
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+
+namespace UniPrint\Core;
+
+/** An HTTP response. Controllers return one of these (or a plain array = 200 JSON). */
+final class Response
+{
+    public function __construct(
+        public int $status = 200,
+        public mixed $body = null,
+        public array $headers = ['Content-Type' => 'application/json; charset=utf-8'],
+        public bool $raw = false
+    ) {
+    }
+
+    public static function json(mixed $data, int $status = 200): self
+    {
+        return new self($status, $data);
+    }
+
+    public static function created(mixed $data): self
+    {
+        return new self(201, $data);
+    }
+
+    public static function noContent(): self
+    {
+        return new self(204, null);
+    }
+
+    public static function error(int $status, string $code, string $message, array $fields = []): self
+    {
+        $error = ['code' => $code, 'message' => $message];
+        if ($fields) {
+            $error['fields'] = $fields;
+        }
+        return new self($status, ['error' => $error]);
+    }
+
+    /** Send a file (used for staff downloading a document to print). */
+    public static function file(string $path, string $mime, string $downloadName): self
+    {
+        return new self(200, $path, [
+            'Content-Type' => $mime,
+            'Content-Length' => (string) filesize($path),
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $downloadName) . '"',
+            'Cache-Control' => 'private, no-store',
+        ], true);
+    }
+
+    public function send(): void
+    {
+        http_response_code($this->status);
+        foreach ($this->headers as $name => $value) {
+            header($name . ': ' . $value);
+        }
+        if ($this->status === 204) {
+            return;
+        }
+        if ($this->raw) {
+            readfile((string) $this->body);
+            return;
+        }
+        echo json_encode($this->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+    }
+}

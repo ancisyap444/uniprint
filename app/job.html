@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track job — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+  <main class="wrap page" id="main">
+    <div class="skeleton" style="height:220px"></div>
+  </main>
+
+  <dialog id="cancelDialog">
+    <div class="dialog-body">
+      <h3 style="margin-bottom:.5rem">Cancel this print job?</h3>
+      <p class="muted" id="cancelText">The station won't print it. This can't be undone.</p>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-ghost" value="keep" id="keepBtn">Keep job</button>
+      <button class="btn btn-danger" id="confirmCancel">Cancel job</button>
+    </div>
+  </dialog>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/pages/job.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New print job — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .opt-group { padding: 1rem 0; border-top: 1px solid var(--rule); }
+    .opt-group:first-child { border-top: 0; padding-top: 0; }
+    .opt-group > .label { display: block; margin-bottom: .55rem; }
+    .side { position: sticky; top: 84px; }
+    @media (max-width: 899px) { .side { position: static; } }
+    .pay-opt small { display: block; font-weight: 400; font-size: 11px; opacity: .8; }
+    .progress { height: 4px; background: var(--rule); border-radius: 4px; overflow: hidden; margin-top: .6rem; }
+    .progress i { display: block; height: 100%; width: 0; background: var(--cyan); transition: width .2s; }
+  </style>
+</head>
+<body>
+  <main class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 class="display">New print job</h1>
+        <p class="muted">Upload a file, choose how it prints, and send it to a station.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- LEFT: the document -->
+      <section aria-label="Document">
+        <label class="dropzone" id="dropzone">
+          <span class="crop" aria-hidden="true"></span>
+          <input type="file" id="fileInput" accept="application/pdf,image/jpeg,image/png">
+          <div>
+            <svg class="reg-mark" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="#1A1E29" stroke-width="1.5"/><path d="M22 2v40M2 22h40" stroke="#1A1E29" stroke-width="1.5"/><circle cx="22" cy="22" r="5" fill="#1A1E29"/></svg>
+            <h3>Drop your file here</h3>
+            <p class="muted">or click to choose a PDF, JPG or PNG, up to <span id="maxMb">25</span> MB</p>
+            <p class="small">No file handy? <button type="button" class="btn btn-ghost btn-sm" id="sampleBtn">Use the sample report</button></p>
+          </div>
+        </label>
+
+        <div id="docArea" hidden>
+          <div class="filebar">
+            <div class="ext" id="fileExt">PDF</div>
+            <div class="meta">
+              <b id="fileName"></b>
+              <span class="muted small" id="fileMeta"></span>
+              <div class="progress" id="uploadProgress"><i></i></div>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" id="changeFile">Change file</button>
+          </div>
+
+          <div class="colorsense" id="colorsense" style="margin-top:1rem" hidden>
+            <span class="inkmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <div><b id="csTitle">Checking pages for color</b><span class="small" id="csBody"></span></div>
+          </div>
+
+          <div class="section-title" style="margin-top:1.5rem">
+            <h3>Pages</h3>
+            <span class="muted small">Tap a page to leave it out</span>
+          </div>
+          <div class="field" style="max-width:340px">
+            <label for="pageRange">Page range</label>
+            <input class="input" id="pageRange" name="page_range" placeholder="All pages, or e.g. 1-5, 8">
+          </div>
+          <div class="thumbs" id="thumbs"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: options, station, payment, price -->
+      <aside class="side" aria-label="Print options">
+        <form id="jobForm" class="stack" novalidate>
+          <div class="sheet">
+            <div class="opt-group field">
+              <label class="label" for="title">Job name</label>
+              <input class="input" id="title" name="title" maxlength="200" placeholder="Shown on your receipt">
+            </div>
+            <div class="opt-group">
+              <span class="label" id="modeLbl">Color</span>
+              <div class="seg wide" role="radiogroup" aria-labelledby="modeLbl">
+                <label><input type="radio" name="color_mode" value="auto" checked><span>ColorSense</span></label>
+                <label><input type="radio" name="color_mode" value="bw"><span>B&amp;W</span></label>
+                <label><input type="radio" name="color_mode" value="color"><span>All color</span></label>
+              </div>
+              <p class="xsmall muted" id="modeHint" style="margin:.5rem 0 0">Color pages at the color rate, the rest in black &amp; white.</p>
+            </div>
+            <div class="opt-group">
+              <span class="label" id="sizeLbl">Paper size</span>
+              <div class="seg wide" role="radiogroup" aria-labelledby="sizeLbl">
+                <label><input type="radio" name="paper_size" value="A4" checked><span>A4</span></label>
+                <label><input type="radio" name="paper_size" value="Letter"><span>Letter</span></label>
+                <label><input type="radio" name="paper_size" value="Legal"><span>Legal</span></label>
+              </div>
+            </div>
+            <div class="opt-group spread">
+              <span class="label" id="copiesLbl">Copies</span>
+              <div class="stepper" role="group" aria-labelledby="copiesLbl">
+                <button type="button" data-step="-1" aria-label="Fewer copies">−</button>
+                <input id="copies" name="copies" type="number" min="1" max="50" value="1" inputmode="numeric" aria-label="Copies">
+                <button type="button" data-step="1" aria-label="More copies">+</button>
+              </div>
+            </div>
+            <div class="opt-group">
+              <label class="switch"><span>Print on both sides<small id="duplexHint">Uses half the paper</small></span><input type="checkbox" name="duplex"></label>
+              <label class="switch"><span>Rush<small id="rushHint">Moves your job to the front of the line</small></span><input type="checkbox" name="rush"></label>
+            </div>
+            <div class="opt-group">
+              <span class="label" id="bindLbl">Binding</span>
+              <div class="seg wide" role="radiogroup" aria-labelledby="bindLbl">
+                <label><input type="radio" name="binding" value="none" checked><span>None</span></label>
+                <label><input type="radio" name="binding" value="staple"><span>Staple</span></label>
+                <label><input type="radio" name="binding" value="spiral"><span>Spiral</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="margin-bottom:.75rem">Pick up at</h3>
+            <div class="stations" id="stations"><div class="skeleton"></div></div>
+          </div>
+
+          <div>
+            <h3 style="margin-bottom:.75rem">Pay with</h3>
+            <div class="seg wide" role="radiogroup" aria-label="Payment method">
+              <label class="pay-opt"><input type="radio" name="payment_method" value="cash" checked><span>Cash at pickup<small>Pay the staff when you collect</small></span></label>
+              <label class="pay-opt"><input type="radio" name="payment_method" value="gcash" id="gcashOpt"><span>GCash<small id="gcashHint">Pay now online</small></span></label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="notes">Note for the staff <span class="muted">(optional)</span></label>
+            <input class="input" id="notes" name="notes" maxlength="300" placeholder="e.g. staple on the left side">
+          </div>
+
+          <div>
+            <div class="receipt" id="receipt" aria-live="polite">
+              <p class="muted small" style="margin:0">Upload a file to see the price.</p>
+            </div>
+          </div>
+          <div class="form-error" role="alert" hidden></div>
+          <button class="btn btn-ink btn-lg btn-block" type="submit" id="submitBtn" disabled>Send to printer</button>
+        </form>
+      </aside>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/colorsense.js"></script>
+  <script src="/assets/js/pages/print.js"></script>
+</body>
+</html>

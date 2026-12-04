@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API documentation — UniPrint Services</title>
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <style>
+    body { margin: 0; background: #fff; font-family: system-ui, sans-serif; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1.5rem; border-bottom: 1px solid #E3E7EE; }
+    .bar a { color: #1A1E29; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: .5rem; }
+    .bar span { color: #5D6474; font-size: 14px; }
+    .swagger-ui .topbar { display: none; }
+  </style>
+</head>
+<body>
+  <div class="bar"><a href="/"><img src="/assets/img/icon.svg" width="24" height="24" alt="">UniPrint API</a><span>Sign in with POST /api/auth/login, then use Authorize to paste the token.</span></div>
+  <div id="swagger"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      url: '/docs/openapi.json',
+      dom_id: '#swagger',
+      deepLinking: true,
+      persistAuthorization: true,
+      tryItOutEnabled: true,
+      docExpansion: 'list',
+      defaultModelsExpandDepth: 0,
+    });
+  </script>
+</body>
+</html>

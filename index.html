@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UniPrint Services — campus printing without the line</title>
+  <meta name="description" content="Upload a document, see the exact price, and pick it up printed at the campus station you choose.">
+  <link rel="icon" href="/assets/img/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link rel="stylesheet" href="/assets/css/landing.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="inkmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>UniPrint</a>
+      <div class="topbar-right">
+        <a class="btn btn-ghost btn-sm" href="/login.html" id="signInLink">Sign in</a>
+        <a class="btn btn-sm" href="/register.html" id="startLink">Create account</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <h1 class="display">Send it from class. Pick it up printed.</h1>
+        <p class="lead">Upload your file, see the exact price before you pay, and get a ping the moment it's ready at the campus station you choose.</p>
+        <div class="row">
+          <a class="btn btn-ink btn-lg" href="/app/print.html">Start a print job</a>
+          <a class="btn btn-ghost btn-lg" href="#stations">See station queues</a>
+        </div>
+      </div>
+
+      <!-- The one animated moment: pages feed out; ColorSense marks the color ones; the price prints. -->
+      <div class="press" aria-hidden="true">
+        <div class="press-slot"></div>
+        <div class="press-pages">
+          <div class="pg"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="pg color"><i></i><i></i><b></b><i></i></div>
+          <div class="pg"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="pg"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="pg color"><i></i><b></b><i></i><i></i></div>
+          <div class="pg"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="press-ticket">
+          <div class="spread"><span>4 B&amp;W pages</span><span class="num">₱8.00</span></div>
+          <div class="spread"><span>2 color pages</span><span class="num">₱16.00</span></div>
+          <div class="spread total"><span>Total</span><b class="num">₱24.00</b></div>
+          <p class="xsmall">ColorSense found 2 color pages and saved you ₱24.00 compared with printing everything in color.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap band" id="stations">
+      <div class="section-title">
+        <h2 class="display">Stations right now</h2>
+        <span class="muted small" id="stationsUpdated"></span>
+      </div>
+      <div class="station-board" id="stationBoard">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+    </section>
+
+    <section class="wrap band">
+      <h2 class="display" style="margin-bottom:1.5rem">From upload to pickup</h2>
+      <ol class="steps">
+        <li><b>Upload</b><span>Drop a PDF or photo. We count the pages and check which ones have color.</span></li>
+        <li><b>Set it up</b><span>Pick pages, copies, paper size and duplex. The price updates as you go.</span></li>
+        <li><b>Pay your way</b><span>Cash when you pick up, or GCash right away.</span></li>
+        <li><b>Pick it up</b><span>Show your QR code or 4-digit PIN at the counter. Your file is deleted within a day.</span></li>
+      </ol>
+    </section>
+
+    <section class="wrap band eco" id="eco" hidden>
+      <div>
+        <h2 class="display"><span id="ecoSheets">0</span> sheets saved</h2>
+        <p class="muted">That's how much paper students have saved by printing on both sides through UniPrint.</p>
+      </div>
+      <dl class="kv" id="ecoStats"></dl>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap spread">
+      <span>UniPrint Services — IT 3206N Integrative Programming project</span>
+      <span class="row"><a href="/login.html">Staff and admin sign in</a><a href="/docs/">API documentation</a></span>
+    </div>
+  </footer>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/ui.js"></script>
+  <script src="/assets/js/pages/landing.js"></script>
+</body>
+</html>
