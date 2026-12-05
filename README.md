@@ -62,7 +62,7 @@ src/Services/   Pricing, Queue, Jobs (status rules), Erp, Mailer, Notifier, QrSe
 database/       schema.sql and install.php
 app/            student pages      staff/  queue board      admin/  admin console
 assets/js/api.js  the one place the frontend talks to the API (fetch + JWT)
-docs/           Swagger UI and openapi.json
+docs/           Swagger UI and openapi.yaml (the API reference)
 tests/run.php   automated unit + end-to-end API tests
 cron.php        optional scheduled cleanup
 ```

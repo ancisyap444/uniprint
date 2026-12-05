@@ -1,0 +1,918 @@
+openapi: 3.0.3
+
+info:
+  title: UniPrint Services API
+  version: '1.0'
+  description: |
+    REST API of **UniPrint Services**, the campus print request, queue and pickup system of the
+    University of San Carlos.
+
+    UniPrint has two internal modules, managed by the admin in the admin console (`/admin/`):
+    * **ERP module**: paper and toner stock per station, stock movements, sales ledger, pricing
+    * **CRM module**: customers and their job history, feedback tickets and replies
+
+    External APIs it calls: Brevo (email), Google Identity Services (sign-in), goQR.me (QR codes).
+    GCash payment is simulated; no real money moves.
+
+    Sign in with `POST /api/auth/login` (`student@uniprint.local` / `UniPrint@2026`; staff:
+    `staff.eng@uniprint.local`; admin: `admin@uniprint.local`), then click **Authorize** and paste the token.
+
+    Errors always look like `{"error": {"code": "...", "message": "...", "fields": {...}}}`.
+
+servers:
+  - url: /
+    description: This UniPrint server
+
+tags:
+  - name: System
+  - name: Auth
+  - name: Catalog
+    description: Stations, prices and quotes
+  - name: Print jobs
+    description: Upload, order, pay, track and pick up (students)
+  - name: Notifications
+    description: The bell in the top bar
+  - name: Feedback
+    description: Student feedback; each message is a ticket in the CRM module
+  - name: Staff console
+    description: Staff only; limited to the staff member's own station
+  - name: Admin
+    description: Dashboard, stations and logs
+  - name: ERP
+    description: Stock, sales ledger and pricing
+  - name: CRM
+    description: Customers and feedback tickets
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ValidationError:
+      description: Validation failed (see error.fields)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: validation_failed
+              message: Please fix the highlighted fields.
+    Unauthorized:
+      description: Missing or expired token
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: unauthorized
+              message: Please sign in.
+    Forbidden:
+      description: Signed in with the wrong role
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: forbidden
+              message: You do not have access to this.
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: not_found
+              message: Job not found.
+    Conflict:
+      description: Not allowed in the current state
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: conflict
+              message: This job is already being printed.
+    TooManyAttempts:
+      description: Too many wrong passwords
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              code: too_many_attempts
+              message: Too many wrong passwords. Please wait 10 minutes and try again.
+  parameters:
+    ref:
+      name: ref
+      in: path
+      required: true
+      description: Job reference, e.g. UP-4VJLWV
+      schema: {type: string}
+    id:
+      name: id
+      in: path
+      required: true
+      description: Record ID
+      schema: {type: integer}
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+            fields: {type: object, additionalProperties: {type: string}}
+
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      summary: Check that the API and database are running
+      responses:
+        '200':
+          description: OK
+
+  /api/config:
+    get:
+      tags: [System]
+      summary: Settings the pages need (Google Client ID, upload limit, GCash minimum)
+      responses:
+        '200':
+          description: OK
+
+  /api/stations:
+    get:
+      tags: [Catalog]
+      summary: List stations with status, queue length and estimated wait
+      responses:
+        '200':
+          description: OK
+
+  /api/pricing:
+    get:
+      tags: [Catalog]
+      summary: Price per side and extra fees
+      responses:
+        '200':
+          description: OK
+
+  /api/quotes:
+    post:
+      tags: [Catalog]
+      summary: Calculate a price without creating a job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                page_count: {type: integer}
+                detected_color_pages: {type: array, items: {type: integer}}
+                page_range: {type: string}
+                copies: {type: integer}
+                paper_size: {type: string, enum: [A4, Letter, Legal]}
+                color_mode: {type: string, enum: [bw, color, auto]}
+                duplex: {type: boolean}
+                binding: {type: string, enum: [none, staple, spiral]}
+                rush: {type: boolean}
+              required:
+                - page_count
+            example:
+              page_count: 6
+              detected_color_pages:
+                - 2
+                - 5
+              color_mode: auto
+              paper_size: A4
+              copies: 1
+              duplex: true
+      responses:
+        '200':
+          description: OK
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/stats/eco:
+    get:
+      tags: [Catalog]
+      summary: Paper saved across the campus by double-sided printing
+      responses:
+        '200':
+          description: OK
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a student account; returns a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - email
+                - password
+            example:
+              name: Juan Dela Cruz
+              email: juan@example.com
+              password: Secret123!
+              student_no: '21012345'
+      responses:
+        '201':
+          description: Account created
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password; returns a JWT
+      description: Five wrong passwords for the same account from the same device lock sign-in for 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+            example:
+              email: student@uniprint.local
+              password: UniPrint@2026
+      responses:
+        '200':
+          description: OK
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '429': {$ref: '#/components/responses/TooManyAttempts'}
+
+  /api/auth/google:
+    post:
+      tags: [Auth]
+      summary: Sign in with a Google ID token (Google Identity Services)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - credential
+            example:
+              credential: <Google ID token>
+      responses:
+        '200':
+          description: OK
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: The signed-in user
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    patch:
+      tags: [Auth]
+      summary: Update your name, student number or department
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              department: Engineering
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/files:
+    post:
+      tags: [Print jobs]
+      summary: Upload a PDF, JPG or PNG (max 25 MB); the server counts the pages
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+                client_page_count: {type: integer}
+      responses:
+        '201':
+          description: File stored
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/jobs:
+    post:
+      tags: [Print jobs]
+      summary: 'Create a print job (cash: queued now; GCash: returns a checkout_url)'
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - file_id
+                - station_id
+                - payment_method
+            example:
+              file_id: 12
+              station_id: 2
+              title: Research Paper
+              color_mode: auto
+              detected_color_pages:
+                - 2
+                - 5
+              paper_size: A4
+              copies: 1
+              duplex: true
+              payment_method: cash
+      responses:
+        '201':
+          description: Job created
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    get:
+      tags: [Print jobs]
+      summary: Your jobs
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: scope
+          in: query
+          schema: {type: string, enum: [active, history, all]}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/jobs/{ref}:
+    get:
+      tags: [Print jobs]
+      summary: One job with queue position, estimated wait and timeline
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/jobs/{ref}/cancel:
+    post:
+      tags: [Print jobs]
+      summary: Cancel before printing starts (paid GCash jobs are refunded)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/jobs/{ref}/checkout:
+    post:
+      tags: [Print jobs]
+      summary: Start or restart the GCash checkout; returns checkout_url
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/jobs/{ref}/simulate-payment:
+    post:
+      tags: [Print jobs]
+      summary: 'Simulated GCash payment: pay or decline (no real money)'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action: {type: string, enum: [pay, fail]}
+              required:
+                - action
+            example:
+              action: pay
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/jobs/{ref}/reprint:
+    post:
+      tags: [Print jobs]
+      summary: Print again with the same file and options
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '201':
+          description: New job created
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/jobs/{ref}/qr:
+    get:
+      tags: [Print jobs]
+      summary: Pickup QR code (made by goQR.me, cached) and the 4-digit PIN
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/me/stats:
+    get:
+      tags: [Print jobs]
+      summary: Your paper saved, spending and eco badge
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: Your notifications and unread count
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /api/feedback:
+    post:
+      tags: [Feedback]
+      summary: Send feedback with a 1–5 star rating, optionally about a job
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject
+                - message
+            example:
+              subject: Fast service
+              message: Printed in 5 minutes!
+              rating: 5
+              job_ref: UP-4VJLWV
+      responses:
+        '201':
+          description: Ticket created
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    get:
+      tags: [Feedback]
+      summary: Your feedback tickets and replies
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/staff/queue:
+    get:
+      tags: [Staff console]
+      summary: Queue board of your station
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: station_id
+          in: query
+          description: 'Admins only: which station to show'
+          schema: {type: integer}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/staff/jobs/{ref}/status:
+    patch:
+      tags: [Staff console]
+      summary: Move a job to printing or ready, or cancel it
+      description: printing deducts paper and toner (409 if the station does not have enough); ready sends the student the pickup PIN.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: {type: string, enum: [printing, ready, cancelled]}
+                reason: {type: string}
+              required:
+                - status
+            example:
+              status: printing
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/staff/jobs/{ref}/file:
+    get:
+      tags: [Staff console]
+      summary: Download the student's file to print
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ref'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/staff/scan:
+    post:
+      tags: [Staff console]
+      summary: Look up a pickup by QR code, or by job reference and PIN
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {type: string}
+                ref: {type: string}
+                pin: {type: string}
+            example:
+              ref: UP-4VJLWV
+              pin: '4821'
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/staff/claim:
+    post:
+      tags: [Staff console]
+      summary: Hand over the print (cash jobs are recorded as paid)
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {type: string}
+                ref: {type: string}
+                pin: {type: string}
+            example:
+              ref: UP-4VJLWV
+              pin: '4821'
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/staff/station:
+    patch:
+      tags: [Staff console]
+      summary: Set your station's status, e.g. out of paper
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+            example:
+              status: out_of_paper
+              status_note: Restocking
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/analytics:
+    get:
+      tags: [Admin]
+      summary: Dashboard figures and charts
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: days
+          in: query
+          description: 7 to 90, default 14
+          schema: {type: integer}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/stations:
+    get:
+      tags: [Admin]
+      summary: Stations with their staff
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/stations/{id}:
+    patch:
+      tags: [Admin]
+      summary: Edit a station
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              status: maintenance
+              status_note: Back at 2 PM
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/logs:
+    get:
+      tags: [Admin]
+      summary: Recent API requests and emails
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/inventory:
+    get:
+      tags: [ERP]
+      summary: Paper and toner stock per station, with recent movements
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/inventory/{id}/restock:
+    post:
+      tags: [ERP]
+      summary: Add stock to an item
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - quantity
+            example:
+              quantity: 500
+              note: Delivered 1 ream
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/inventory/{id}:
+    patch:
+      tags: [ERP]
+      summary: Change an item's reorder level
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reorder_level
+            example:
+              reorder_level: 400
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/sales:
+    get:
+      tags: [ERP]
+      summary: Sales ledger (sales and refunds) with totals
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/pricing:
+    put:
+      tags: [ERP]
+      summary: Update prices and fees
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              rates:
+                A4:
+                  bw: 2
+                  color: 8
+              fees:
+                rush: 15
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/customers:
+    get:
+      tags: [CRM]
+      summary: Customers with their jobs and total spent
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: search
+          in: query
+          description: Name, email or student number
+          schema: {type: string}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/customers/{id}:
+    get:
+      tags: [CRM]
+      summary: One customer with a timeline of jobs and feedback
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/admin/tickets:
+    get:
+      tags: [CRM]
+      summary: All feedback tickets
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [open, replied, closed]}
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/admin/tickets/{id}/reply:
+    post:
+      tags: [CRM]
+      summary: Reply to a ticket (the student is notified and emailed)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reply
+            example:
+              reply: Thanks! We fixed the printer.
+              status: replied
+      responses:
+        '200':
+          description: OK
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
