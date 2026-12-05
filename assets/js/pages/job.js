@@ -1,12 +1,6 @@
-/* =====================================================================
-   Job tracker — live status of one print job.
-   API calls:
-     GET  /api/jobs/{ref}                 every 5 s while the job is active (polling)
-     GET  /api/jobs/{ref}/qr              pickup QR code (made by the goQR.me API, cached)
-     POST /api/jobs/{ref}/cancel          cancel before printing starts
-     POST /api/jobs/{ref}/checkout        restart a GCash payment
-     POST /api/jobs/{ref}/reprint         print again
-   ===================================================================== */
+/* Job tracker page.
+   API: GET /api/jobs/{ref} (every 5 s), GET /api/jobs/{ref}/qr,
+        POST /api/jobs/{ref}/cancel | checkout | reprint */
 (async function () {
   UI.requireAuth(['student']);
   UI.mountShell('jobs');

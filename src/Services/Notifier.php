@@ -5,11 +5,7 @@ namespace UniPrint\Services;
 
 use UniPrint\Core\Database;
 
-/**
- * Creates in-app notifications (the bell icon) and queues emails.
- * Emails are sent AFTER the database transaction commits and the API response
- * is ready (see flush()), so a slow email service never blocks or breaks an order.
- */
+/** In-app notifications and emails. Emails are sent after the response, so they never slow a request. */
 final class Notifier
 {
     private static array $pendingEmails = [];

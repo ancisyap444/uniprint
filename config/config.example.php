@@ -1,13 +1,7 @@
 <?php
 /**
- * UniPrint configuration TEMPLATE.
- *
- * Copy this file to config/config.php and put your real values there.
- * config/config.php is listed in .gitignore and blocked by .htaccess,
- * so your secrets (DB password, JWT secret, API keys) are never committed or served.
- *
- * If config/config.php does not exist, the app falls back to this file,
- * so the project runs locally out of the box with XAMPP defaults.
+ * Config template. Copy it to config/config.php and put your real keys there
+ * (config.php is git-ignored and blocked from the web).
  */
 return [
     'app_name' => 'UniPrint Services',

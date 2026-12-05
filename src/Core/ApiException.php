@@ -3,10 +3,7 @@ declare(strict_types=1);
 
 namespace UniPrint\Core;
 
-/**
- * Thrown anywhere in the API to stop the request and return a JSON error:
- *   { "error": { "code": "...", "message": "...", "fields": { ... } } }
- */
+/** Throw anywhere to return a JSON error: { "error": { "code", "message", "fields" } } */
 final class ApiException extends \RuntimeException
 {
     public function __construct(

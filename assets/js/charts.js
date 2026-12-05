@@ -1,8 +1,4 @@
-/* =====================================================================
-   Tiny chart helpers in plain HTML (no chart library to download).
-   Every mark carries data-tip text; one shared tooltip follows the pointer.
-   Each chart also ships a data table inside <details> for screen readers.
-   ===================================================================== */
+/* Small HTML chart helpers (no library). Each mark has a tooltip and a data table. */
 const Charts = {
   initTooltip() {
     const tip = document.getElementById('tip');

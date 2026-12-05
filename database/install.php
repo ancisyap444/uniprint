@@ -1,11 +1,7 @@
 <?php
 /**
- * UniPrint installer: creates the database, the tables and demo data.
- *
- *   C:\xampp\php\php.exe database\install.php            (schema + demo data)
- *   C:\xampp\php\php.exe database\install.php --no-demo  (schema + accounts/stations only)
- *
- * WARNING: this DROPS and recreates all UniPrint tables.
+ * Creates the tables and demo data. Run: php database/install.php [--no-demo]
+ * WARNING: drops and recreates all UniPrint tables.
  */
 declare(strict_types=1);
 

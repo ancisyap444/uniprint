@@ -1,17 +1,7 @@
 <?php
 /**
- * UniPrint automated test suite (unit + end-to-end API tests).
- *
- *   C:\xampp\php\php.exe tests\run.php
- *
- * What it does:
- *   1. creates a separate database "uniprint_test" (your demo data is never touched)
- *   2. starts a temporary API server on http://localhost:8099
- *   3. runs unit tests (pricing, page ranges, PDF page counting, JWT)
- *   4. runs end-to-end tests through the real HTTP API: register, login, lockout, upload,
- *      quote, create job, queue, staff status changes, ERP stock, QR/PIN claim, GCash
- *      (simulated), refunds, role checks, admin analytics/ERP/CRM, feedback.
- * Requires MySQL to be running.
+ * Automated tests (unit + end-to-end API). Run: php tests/run.php
+ * Uses a separate uniprint_test database and a test server on port 8099.
  */
 declare(strict_types=1);
 

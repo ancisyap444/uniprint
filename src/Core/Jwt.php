@@ -4,15 +4,8 @@ declare(strict_types=1);
 namespace UniPrint\Core;
 
 /**
- * Minimal JSON Web Token (JWT) implementation using HS256.
- *
- * A JWT has three parts separated by dots:  HEADER.PAYLOAD.SIGNATURE
- *   HEADER    = base64url({"alg":"HS256","typ":"JWT"})
- *   PAYLOAD   = base64url({"sub":12,"role":"student","exp":...})   <- readable by anyone!
- *   SIGNATURE = base64url(HMAC-SHA256(HEADER.PAYLOAD, secret))       <- proves we issued it
- *
- * The server never stores sessions: it just re-computes the signature on each request.
- * If someone edits the payload (e.g. changes role to "admin"), the signature no longer matches.
+ * JSON Web Token (HS256): HEADER.PAYLOAD.SIGNATURE.
+ * The signature proves we issued the token, so an edited payload is rejected.
  */
 final class Jwt
 {

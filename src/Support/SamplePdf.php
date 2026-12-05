@@ -3,11 +3,7 @@ declare(strict_types=1);
 
 namespace UniPrint\Support;
 
-/**
- * Generates small, valid PDF files (no libraries). Used for the demo sample document
- * and the automated tests. Pages listed in $colorPages get a colored "chart" so that
- * ColorSense detects them as color pages; all other pages are black text only.
- */
+/** Builds small test PDFs; pages listed in $colorPages get a color chart. */
 final class SamplePdf
 {
     public static function make(int $pages, array $colorPages = [], string $title = 'UniPrint Sample Report'): string

@@ -11,11 +11,8 @@ use UniPrint\Core\Response;
 use UniPrint\Services\PdfInspector;
 
 /**
- * POST /api/files — upload a document (multipart/form-data, field name "file").
- *
- * This is the only endpoint that does NOT take JSON: files are sent as multipart/form-data.
- * The server checks the real file type (not just the extension), counts the pages itself,
- * and stores the file under a random name in storage/uploads (blocked from the web).
+ * POST /api/files: upload a document (multipart/form-data, field "file").
+ * Checks the real file type, counts the pages and stores the file privately.
  */
 final class FileController
 {

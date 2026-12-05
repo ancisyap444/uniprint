@@ -8,14 +8,9 @@ use UniPrint\Core\Database;
 use UniPrint\Core\Http;
 
 /**
- * EXTERNAL API: Brevo transactional email.
- *
- *   POST https://api.brevo.com/v3/smtp/email
- *   Headers: api-key: <your Brevo API key>, Content-Type: application/json
- *   Body:    { "sender": {...}, "to": [{...}], "subject": "...", "htmlContent": "..." }
- *   Success: 201 Created  { "messageId": "<...>" }
- *
- * Every attempt is written to email_log (sent / failed / skipped) for the admin dashboard.
+ * EXTERNAL API: Brevo email.
+ * POST https://api.brevo.com/v3/smtp/email  (header: api-key)  -> 201 Created
+ * Every attempt is saved in email_log.
  */
 final class Mailer
 {

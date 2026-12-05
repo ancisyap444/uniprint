@@ -6,13 +6,8 @@ namespace UniPrint\Services;
 use UniPrint\Core\Database;
 
 /**
- * Background housekeeping. Runs from cron.php (every minute on the server) and also
- * "lazily" at most once a minute during normal API traffic, so it works even without cron.
- *
- *  - cancels GCash jobs left unpaid for 30 minutes
- *  - marks jobs "unclaimed" after 3 days waiting at the counter
- *  - deletes uploaded files 24 hours after the job is finished (privacy)
- *  - trims the request log
+ * Housekeeping (at most once a minute, or from cron.php): cancels unpaid GCash jobs (30 min),
+ * marks unclaimed jobs (3 days) and deletes old files (24 h).
  */
 final class Maintenance
 {

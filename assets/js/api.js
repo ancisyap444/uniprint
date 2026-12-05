@@ -1,18 +1,6 @@
-/* =====================================================================
-   api.js — the ONE place where the frontend talks to the UniPrint REST API.
-
-   Every page calls the backend through this helper, e.g.
-       const data = await API.get('/api/stations');
-       const res  = await API.post('/api/jobs', { file_id: 4, station_id: 1, payment_method: 'cash' });
-
-   What it does for every request:
-     1. builds the full URL (API.base + path)
-     2. sends JSON:            header  Content-Type: application/json   + JSON.stringify(body)
-     3. sends the login token: header  Authorization: Bearer <token>    (if the user is signed in)
-     4. reads the JSON reply
-     5. if the status is not 2xx, throws an ApiError with the server's message, code and field errors
-     6. if the server says 401 (token missing/expired), signs the user out and sends them to the login page
-   ===================================================================== */
+/* api.js: the one place the frontend calls the UniPrint API.
+   Sends JSON with "Authorization: Bearer <token>", throws ApiError on errors,
+   and sends the user to the login page on 401 (expired token). */
 
 class ApiError extends Error {
   constructor(status, code, message, fields = {}) {

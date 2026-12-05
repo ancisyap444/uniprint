@@ -1,8 +1,7 @@
 <?php
 /**
- * UniPrint REST API — route table.
- * Format: $router->METHOD(path, [Controller::class, 'method'], allowed roles)
- *   []  = public     ['*'] = any signed-in user     ['student'] / ['staff','admin'] = role-restricted
+ * Route table: $router->METHOD(path, [Controller::class, 'method'], allowed roles)
+ * Roles: [] = public, ['*'] = any signed-in user, ['student'] etc. = that role only.
  */
 declare(strict_types=1);
 

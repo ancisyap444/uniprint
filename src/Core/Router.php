@@ -5,17 +5,7 @@ namespace UniPrint\Core;
 
 use UniPrint\Middleware\AuthMiddleware;
 
-/**
- * Maps "METHOD /path/{param}" to a controller method.
- *
- *   $router->get('/api/jobs/{ref}', [JobController::class, 'show'], ['student']);
- *
- * The third argument lists the roles allowed to call the endpoint:
- *   []                      -> public, no token needed
- *   ['student']             -> must send a valid JWT with role "student"
- *   ['staff', 'admin']      -> staff or admin
- *   ['*']                   -> any signed-in user
- */
+/** Maps "METHOD /path/{param}" to a controller method; the third argument lists the allowed roles. */
 final class Router
 {
     private array $routes = [];

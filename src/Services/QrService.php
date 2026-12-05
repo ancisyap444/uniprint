@@ -9,13 +9,9 @@ use UniPrint\Core\Database;
 use UniPrint\Core\Http;
 
 /**
- * EXTERNAL API: goQR.me QR code generator (no API key needed).
- *
- *   GET https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=<text>
- *   Success: 200 OK, body = PNG image bytes
- *
- * Each code is generated ONCE and cached in the qr_cache table, so repeated views
- * (and the pickup counter) keep working even if the external service is slow.
+ * EXTERNAL API: goQR.me (no key needed).
+ * GET https://api.qrserver.com/v1/create-qr-code/?data=...  -> 200 PNG image
+ * Each code is made once and cached in qr_cache.
  */
 final class QrService
 {

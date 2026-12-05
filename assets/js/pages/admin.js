@@ -1,17 +1,5 @@
-/* =====================================================================
-   Admin console — one page, sections switched by the URL hash (#inventory ...).
-   API calls (all need an admin JWT):
-     GET  /api/admin/analytics           dashboard
-     GET  /api/admin/inventory           ERP stock + movements
-     POST /api/admin/inventory/{id}/restock
-     PATCH /api/admin/inventory/{id}     reorder level
-     GET  /api/admin/sales?from&to       ERP sales ledger
-     GET  /api/pricing, PUT /api/admin/pricing
-     GET  /api/admin/customers[/{id}]    CRM
-     GET  /api/admin/tickets, POST /api/admin/tickets/{id}/reply
-     GET  /api/admin/stations, PATCH /api/admin/stations/{id}
-     GET  /api/admin/logs                recent API requests + emails
-   ===================================================================== */
+/* Admin console (sections switched by the #hash).
+   API: /api/admin/analytics, inventory, sales, pricing, customers, tickets, stations, logs */
 (function () {
   UI.requireAuth(['admin']);
   UI.mountShell('dashboard');

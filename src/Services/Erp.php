@@ -7,13 +7,8 @@ use UniPrint\Core\ApiException;
 use UniPrint\Core\Database;
 
 /**
- * ERP module (Enterprise Resource Planning): consumables inventory and the sales ledger.
- *
- *  - Each station has stock of paper (sheets per size) and toner (page yield, B&W and color).
- *  - When staff start printing a job, the paper and toner it needs are deducted and logged
- *    as stock movements, in the same database transaction as the status change.
- *  - Every payment is written to the sales ledger (refunds as negative entries); the
- *    analytics dashboard and sales reports are built from that ledger.
+ * ERP module: paper and toner stock per station, and the sales ledger.
+ * Stock is deducted when printing starts; refunds are negative sales.
  */
 final class Erp
 {

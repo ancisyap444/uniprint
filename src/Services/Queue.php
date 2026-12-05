@@ -5,13 +5,7 @@ namespace UniPrint\Services;
 
 use UniPrint\Core\Database;
 
-/**
- * Queue order and estimated waiting time for a station.
- *
- * Order: jobs already printing first, then RUSH jobs, then everyone else by the time
- * they entered the queue (first come, first served).
- * ETA:   for each job ahead (and the job itself):  sides / printer pages-per-minute + 1 min handling.
- */
+/** Queue order (printing, then rush, then first come, first served) and estimated wait. */
 final class Queue
 {
     public const ACTIVE = ['queued', 'printing'];

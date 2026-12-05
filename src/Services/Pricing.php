@@ -7,15 +7,8 @@ use UniPrint\Core\ApiException;
 use UniPrint\Core\Database;
 
 /**
- * Computes the price of a print job. Used for the live quote AND again on the server
- * when the job is created, so the client can never choose its own price.
- *
- *   print cost = (B&W sides x B&W rate + color sides x color rate) x copies
- *   - bulk discount (10% when 100+ printed sides)
- *   + binding fee per copy  + rush fee
- *
- * ColorSense ("auto" mode): only the pages the browser detected as colored are charged
- * at the color rate; every other page is charged as black & white.
+ * Calculates prices on the server, so the browser can never set its own price:
+ * (B&W sides x rate + color sides x rate) x copies - bulk discount + binding + rush.
  */
 final class Pricing
 {
@@ -44,10 +37,7 @@ final class Pricing
         ];
     }
 
-    /**
-     * Turns "1-3, 5, 8-9" into [1,2,3,5,8,9]. Empty means all pages.
-     * Throws a 422 on the page_range field when the text is invalid or out of range.
-     */
+    /** Turns "1-3, 5" into [1, 2, 3, 5]; empty means all pages. Throws 422 if invalid. */
     public static function parsePageRange(?string $range, int $pageCount): array
     {
         $range = trim((string) $range);
@@ -80,10 +70,7 @@ final class Pricing
         return $list;
     }
 
-    /**
-     * @param array $o  keys: page_count, page_range, detected_color_pages (int[]), copies,
-     *                  paper_size, color_mode, duplex, binding, rush
-     */
+    /** $o: page_count, page_range, detected_color_pages, copies, paper_size, color_mode, duplex, binding, rush */
     public static function quote(array $o, ?array $rates = null, ?array $fees = null): array
     {
         $rates ??= self::rates();

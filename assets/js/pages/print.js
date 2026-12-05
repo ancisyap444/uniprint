@@ -1,12 +1,6 @@
-/* =====================================================================
-   New print job page.
-   API calls used here:
-     GET  /api/config     -> upload limit, GCash minimum
-     GET  /api/stations   -> station list with live queue length
-     POST /api/files      -> upload the document (multipart/form-data)   -> 201 { file }
-     POST /api/quotes     -> live price as options change                -> 200 { quote }
-     POST /api/jobs       -> submit the job                              -> 201 { job, next }
-   ===================================================================== */
+/* New print job page.
+   API: GET /api/config, GET /api/stations, POST /api/files (upload),
+        POST /api/quotes (live price), POST /api/jobs (submit) */
 (async function () {
   UI.requireAuth(['student']);
   UI.mountShell('print');

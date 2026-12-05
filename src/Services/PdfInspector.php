@@ -3,18 +3,7 @@ declare(strict_types=1);
 
 namespace UniPrint\Services;
 
-/**
- * Counts the pages of a PDF on the server without external libraries.
- *
- * A PDF stores its pages in a "page tree". The root node looks like
- *     << /Type /Pages /Kids [...] /Count 12 >>
- * so the largest /Count on a /Type /Pages object is the total page count.
- * Newer PDFs compress these objects inside "object streams", so we also
- * inflate compressed streams and search inside them.
- *
- * Returns null if the count cannot be determined (the API then falls back
- * to the count computed in the browser by PDF.js and marks it as such).
- */
+/** Counts PDF pages on the server by reading the page tree (/Type /Pages /Count N). */
 final class PdfInspector
 {
     public static function isPdf(string $path): bool

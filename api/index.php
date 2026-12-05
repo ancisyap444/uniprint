@@ -1,10 +1,7 @@
 <?php
 /**
- * UniPrint REST API — FRONT CONTROLLER.
- *
- * Every request to /api/... arrives here (Apache .htaccess or router.php sends it).
- * Flow:  CORS -> Router (match path) -> Middleware (JWT + role) -> Controller -> JSON response
- *        -> after responding: send queued emails, log the request, run housekeeping.
+ * UniPrint REST API: front controller. Every /api/... request starts here.
+ * Flow: Router -> Middleware (JWT + role) -> Controller -> JSON response.
  */
 declare(strict_types=1);
 

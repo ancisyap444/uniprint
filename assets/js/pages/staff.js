@@ -1,13 +1,6 @@
-/* =====================================================================
-   Staff console (queue board).
-   API calls:
-     GET   /api/staff/queue                  every 5 s (admins add ?station_id=)
-     PATCH /api/staff/jobs/{ref}/status      { status: printing | ready | cancelled, reason }
-     GET   /api/staff/jobs/{ref}/file        download the document to print
-     POST  /api/staff/scan                   { code } or { ref, pin }  -> preview
-     POST  /api/staff/claim                  { code } or { ref, pin }  -> hand over (+ cash paid)
-     PATCH /api/staff/station                { status }
-   ===================================================================== */
+/* Staff queue board.
+   API: GET /api/staff/queue (every 5 s), PATCH /api/staff/jobs/{ref}/status,
+        GET /api/staff/jobs/{ref}/file, POST /api/staff/scan | claim, PATCH /api/staff/station */
 (async function () {
   const user = UI.requireAuth(['staff', 'admin']);
   UI.mountShell('queue');

@@ -11,11 +11,7 @@ use UniPrint\Core\Validator;
 use UniPrint\Services\Jobs;
 use UniPrint\Services\Queue;
 
-/**
- * /api/staff/* — the station console: queue board, status changes, file download,
- * QR/PIN pickup claiming and station status. Staff only see their own station;
- * admins can pick any station with ?station_id=.
- */
+/** Staff console endpoints. Staff only see their own station; admins pick one with ?station_id=. */
 final class StaffController
 {
     /** GET /api/staff/queue */

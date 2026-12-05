@@ -1,14 +1,7 @@
 <?php
 /**
- * Scheduled maintenance (optional). The API already runs this automatically at most once a minute
- * while people use the site; a cron job just keeps it going when nobody is online.
- *
- *   - cancels GCash jobs left unpaid for 30 minutes
- *   - marks jobs not picked up after 3 days as "unclaimed"
- *   - deletes uploaded files 24 hours after a job is finished (privacy)
- *
- * Run:   C:\xampp\php\php.exe cron.php
- * Linux: * / 5 * * * * php /path/to/uniprint/cron.php      (every 5 minutes, without the spaces around /)
+ * Scheduled cleanup (optional; the API also runs it while the site is in use).
+ * Run: php cron.php
  */
 declare(strict_types=1);
 

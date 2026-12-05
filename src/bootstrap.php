@@ -1,8 +1,5 @@
 <?php
-/**
- * Bootstrap: loads configuration, sets the timezone and registers the class autoloader.
- * Every entry point (api/index.php, cron.php, database/install.php, tests) requires this file.
- */
+/** Loads the config, sets the timezone and registers the class autoloader. */
 declare(strict_types=1);
 
 define('UNIPRINT_ROOT', dirname(__DIR__));

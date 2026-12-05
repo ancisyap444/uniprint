@@ -1,12 +1,7 @@
 <?php
 /**
- * Router for PHP's built-in development server (does the same job as .htaccess):
- *
- *     C:\xampp\php\php.exe -S localhost:8000 router.php
- *
- * - /api/...           -> api/index.php (the REST API)
- * - private folders    -> 403
- * - everything else    -> static files (HTML, CSS, JS, images)
+ * Router for PHP's dev server (same job as .htaccess):
+ *   C:\xampp\php\php.exe -S localhost:8000 router.php
  */
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 

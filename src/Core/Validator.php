@@ -4,12 +4,8 @@ declare(strict_types=1);
 namespace UniPrint\Core;
 
 /**
- * Validates input against simple rules and returns the cleaned values.
- * On failure it throws a 422 error listing every invalid field, e.g.
- *   { "error": { "code": "validation_failed", "fields": { "email": "Enter a valid email address." } } }
- *
- * Rules: required, string, email, int, numeric, bool, min:N, max:N, in:a,b,c, regex:/.../
- * For strings min/max = length; for numbers min/max = value.
+ * Validates input with rules like required|email|max:80 and throws a 422 error
+ * with a message for each invalid field.
  */
 final class Validator
 {

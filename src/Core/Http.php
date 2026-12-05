@@ -3,10 +3,7 @@ declare(strict_types=1);
 
 namespace UniPrint\Core;
 
-/**
- * Small cURL client used to call EXTERNAL APIs (Brevo, Google, goQR.me).
- * Returns ['status' => int, 'json' => ?array, 'body' => string, 'error' => ?string].
- */
+/** cURL client for the external APIs (Brevo, Google, goQR.me). */
 final class Http
 {
     public static function request(string $method, string $url, array $headers = [], ?array $json = null, int $timeout = 12): array

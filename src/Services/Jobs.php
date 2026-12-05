@@ -7,15 +7,9 @@ use UniPrint\Core\ApiException;
 use UniPrint\Core\Database;
 
 /**
- * The print-job state machine. Every status change goes through transition(), which:
- *   1. checks the move is allowed (e.g. you cannot go from "ready" back to "queued")
- *   2. updates the job + timestamp and writes a timeline event
- *   3. runs side effects: deduct stock (ERP), record sale/refund (ERP), notify the student
- * all inside ONE database transaction.
- *
- *   pending_payment ─► queued ─► printing ─► ready ─► claimed
- *         │              │           │          │
- *         └──────────────┴───────────┴──────────┴─► cancelled        ready ─► unclaimed ─► claimed
+ * Print-job status rules. transition() checks the move, saves it with a timeline event,
+ * and updates stock, sales and notifications in one transaction.
+ *   pending_payment -> queued -> printing -> ready -> claimed  (or cancelled / unclaimed)
  */
 final class Jobs
 {

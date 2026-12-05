@@ -9,13 +9,8 @@ use UniPrint\Core\Http;
 
 /**
  * EXTERNAL API: Google Identity Services ("Sign in with Google").
- *
- * 1. The browser shows Google's button and receives an ID token (a JWT signed by Google).
- * 2. The browser sends it to our API: POST /api/auth/google { "credential": "<id token>" }
- * 3. We ask Google if it is genuine:
- *      GET https://oauth2.googleapis.com/tokeninfo?id_token=<id token>
- *      Success: 200 OK { "aud": "<client id>", "sub": "...", "email": "...", "email_verified": "true", ... }
- * 4. We check the token was issued for OUR client id (aud) and the email is verified.
+ * GET https://oauth2.googleapis.com/tokeninfo?id_token=...  -> 200 { aud, email, email_verified }
+ * The token is accepted only if aud is our Client ID and the email is verified.
  */
 final class GoogleAuth
 {

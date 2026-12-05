@@ -7,13 +7,8 @@ use UniPrint\Core\Config;
 use UniPrint\Core\Database;
 
 /**
- * GCash payments (SIMULATED: no real money moves).
- *
- * The student is sent to a practice e-wallet page (/app/pay.html). That page calls
- *   POST /api/jobs/{ref}/simulate-payment { action: "pay" | "fail" }
- * and a successful payment moves the job from "pending_payment" to "queued".
- *
- * Cash payments do not go through this class: they are marked paid when the job is claimed.
+ * Simulated GCash (no real money): pay.html calls POST /api/jobs/{ref}/simulate-payment.
+ * Cash jobs are marked paid when they are claimed.
  */
 final class Payments
 {

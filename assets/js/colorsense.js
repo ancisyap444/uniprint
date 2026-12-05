@@ -1,13 +1,5 @@
-/* =====================================================================
-   ColorSense — finds which pages of a document actually contain color.
-
-   Each page is drawn small on a <canvas> (with PDF.js for PDFs). We then look at
-   the pixels: a pixel is "colored" when its red, green and blue values differ a lot
-   (grey and black pixels have R ≈ G ≈ B). If more than a tiny share of the page is
-   colored, the page is a color page.
-
-   It all runs in the browser, so the file never has to be uploaded twice.
-   ===================================================================== */
+/* ColorSense: finds which pages contain color by checking each page's pixels
+   (a pixel is colored when its red, green and blue values differ). Runs in the browser. */
 const ColorSense = {
   THUMB_WIDTH: 150,
   CHROMA_MIN: 48,          // how different R, G, B must be for a pixel to count as color

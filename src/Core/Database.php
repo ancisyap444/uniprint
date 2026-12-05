@@ -6,10 +6,7 @@ namespace UniPrint\Core;
 use PDO;
 use PDOStatement;
 
-/**
- * Thin PDO wrapper. Every query uses prepared statements (? or :name placeholders),
- * which keeps user input separate from SQL and prevents SQL injection.
- */
+/** PDO wrapper. Every query uses prepared statements, which prevents SQL injection. */
 final class Database
 {
     private static ?PDO $pdo = null;
@@ -78,10 +75,7 @@ final class Database
         return self::query("UPDATE $table SET $sets WHERE $where", [...array_values($data), ...$whereParams])->rowCount();
     }
 
-    /**
-     * Run a function inside a transaction: either everything is saved, or nothing is.
-     * Nested calls simply join the outer transaction.
-     */
+    /** Runs $fn in a transaction: everything is saved, or nothing is. */
     public static function transaction(callable $fn): mixed
     {
         $pdo = self::pdo();

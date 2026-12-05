@@ -1,7 +1,4 @@
-/* =====================================================================
-   ui.js — shared helpers for every page: the top bar, sign-in guard,
-   notifications bell, toasts, formatting and form error display.
-   ===================================================================== */
+/* ui.js: shared helpers (top bar, sign-in guard, notifications, toasts, form errors). */
 
 const ICONS = {
   print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>',
@@ -91,10 +88,7 @@ const UI = {
   },
 
   // ---------- page shell ----------
-  /**
-   * Renders the top bar (and the phone tab bar for students).
-   * active = key of the current nav item.
-   */
+  /** Renders the top bar; active = the current nav item. */
   mountShell(active) {
     const user = API.user();
     const navByRole = {

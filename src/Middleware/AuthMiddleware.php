@@ -7,11 +7,7 @@ use UniPrint\Core\ApiException;
 use UniPrint\Core\Jwt;
 use UniPrint\Core\Request;
 
-/**
- * Runs before protected endpoints.
- *  1. Authentication: reads "Authorization: Bearer <token>" and verifies the JWT  -> 401 if missing/invalid
- *  2. Authorization:  checks the user's role is allowed on this endpoint           -> 403 if not
- */
+/** Runs before protected endpoints: checks the Bearer JWT (401) and the user's role (403). */
 final class AuthMiddleware
 {
     public static function handle(Request $request, array $allowedRoles): void
