@@ -188,6 +188,7 @@ Dockerfile, docker-compose.yml, .github/workflows/ci.yml
 4. Make `storage/uploads` writable, and schedule `php cron.php` every few minutes. It cancels unpaid GCash jobs, marks uncollected jobs, deletes old files and sends queued emails.
 
 ## Team
+**[Francis Vernard Yap](https://github.com/ancisyap444) · David Anthony Yap · Vinzem Acabo**
 
 **Francis Vernard Yap · David Anthony Yap · Vinzem Acabo**
 Instructor: Khent Dela Paz · IT 3206N Integrative Programming, University of San Carlos
