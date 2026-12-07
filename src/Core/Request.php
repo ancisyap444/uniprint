@@ -15,7 +15,8 @@ final class Request
         public readonly string $path,
         public readonly array $query,
         private readonly string $rawBody,
-        private readonly array $headers
+        private readonly array $headers,
+        private readonly array $cookies = []
     ) {
     }
 
@@ -50,7 +51,25 @@ final class Request
             $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
         }
 
-        return new self($method, $path, $_GET, (string) file_get_contents('php://input'), $headers);
+        return new self($method, $path, $_GET, (string) file_get_contents('php://input'), $headers, $_COOKIE);
+    }
+
+    public function cookie(string $name): ?string
+    {
+        $v = $this->cookies[$name] ?? null;
+        return is_string($v) && $v !== '' ? $v : null;
+    }
+
+    /** True when the browser reached us over HTTPS (directly or through a proxy). */
+    public function isSecure(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower((string) $this->header('x-forwarded-proto')) === 'https';
+    }
+
+    public function userAgent(): string
+    {
+        return mb_substr((string) $this->header('user-agent'), 0, 200);
     }
 
     public function header(string $name): ?string

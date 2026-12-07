@@ -9,15 +9,15 @@ DirectoryIndex index.html index.php
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Block private folders: source code, config (secrets), uploads, database dumps, tests
-    RewriteRule ^(src|config|storage|database|tests)(/|$) - [F,L]
-    RewriteRule (^|/)\.(git|env) - [F,L]
+    # Block private folders: source code, config (secrets), uploads, database dumps, tests, Composer packages
+    RewriteRule ^(src|config|storage|database|tests|vendor|docker)(/|$) - [F,L]
+    RewriteRule (^|/)\.(git|env|github) - [F,L]
 
     # Send every /api/... request to the front controller
     RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 </IfModule>
 
-# Never serve these file types directly
-<FilesMatch "\.(sql|md|log|example\.php)$">
+# Never serve these files directly (dumps, docs, build and tooling files)
+<FilesMatch "(\.(sql|md|log|example\.php|lock|dist|yml)|^composer\.json|^Dockerfile)$">
     Require all denied
 </FilesMatch>

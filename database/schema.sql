@@ -6,9 +6,10 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS request_log, email_log, qr_cache, notifications, feedback_tickets,
+DROP TABLE IF EXISTS request_log, email_log, email_queue, qr_cache, notifications, feedback_tickets,
   sales_ledger, stock_movements, inventory_items, job_events, print_jobs, files,
-  pricing_rules, settings, login_attempts, users, stations;
+  pricing_rules, settings, login_attempts, auth_sessions, idempotency_keys,
+  audit_log, audit_chain_head, live_events, users, stations;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -244,6 +245,103 @@ CREATE TABLE email_log (
   provider_message_id VARCHAR(120) NULL,
   error           VARCHAR(300) NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- Outbox for emails: rows are written in the same transaction as the change that
+-- caused them, then a worker sends them with retries (see Services/EmailQueue.php).
+CREATE TABLE email_queue (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id         INT UNSIGNED NULL,
+  to_email        VARCHAR(160) NOT NULL,
+  to_name         VARCHAR(100) NOT NULL,
+  subject         VARCHAR(200) NOT NULL,
+  html            MEDIUMTEXT NOT NULL,
+  template        VARCHAR(40)  NOT NULL,
+  status          ENUM('pending','sending','sent','failed','skipped') NOT NULL DEFAULT 'pending',
+  attempts        TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  max_attempts    TINYINT UNSIGNED NOT NULL DEFAULT 5,
+  next_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  claim_token     CHAR(16) NULL,                          -- set by the worker that is sending it
+  claimed_at      DATETIME NULL,
+  last_error      VARCHAR(300) NULL,
+  sent_at         DATETIME NULL,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_queue_due (status, next_attempt_at),
+  INDEX idx_queue_claim (claim_token)
+) ENGINE=InnoDB;
+
+-- Login sessions behind the httpOnly refresh cookie. Only a SHA-256 of the refresh
+-- token is stored. prev_token_hash catches a stolen, already-rotated token being reused.
+CREATE TABLE auth_sessions (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id         INT UNSIGNED NOT NULL,
+  token_hash      CHAR(64) NOT NULL,
+  prev_token_hash CHAR(64) NULL,
+  rotated_at      DATETIME NULL,
+  user_agent      VARCHAR(200) NULL,
+  ip              VARCHAR(45) NOT NULL,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at      DATETIME NOT NULL,
+  revoked_at      DATETIME NULL,
+  revoke_reason   VARCHAR(40) NULL,
+  INDEX idx_sessions_token (token_hash),
+  INDEX idx_sessions_prev (prev_token_hash),
+  INDEX idx_sessions_user (user_id),
+  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Idempotency-Key header: the first response is saved and replayed for retries.
+CREATE TABLE idempotency_keys (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id         INT UNSIGNED NOT NULL,
+  idem_key        VARCHAR(80) NOT NULL,
+  method          VARCHAR(8)  NOT NULL,
+  path            VARCHAR(200) NOT NULL,
+  request_hash    CHAR(64) NOT NULL,
+  state           ENUM('processing','done') NOT NULL DEFAULT 'processing',
+  response_status SMALLINT UNSIGNED NULL,
+  response_body   MEDIUMTEXT NULL,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_idem (user_id, idem_key),
+  INDEX idx_idem_date (created_at)
+) ENGINE=InnoDB;
+
+-- Audit trail of staff/admin actions. Append-only (install.php adds triggers that block
+-- UPDATE/DELETE) and hash-chained: each row's hash covers the previous row's hash,
+-- so editing or deleting a row breaks the chain (see Services/Audit.php).
+CREATE TABLE audit_log (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  actor_user_id   INT UNSIGNED NULL,                      -- NULL = the system (scheduled cleanup)
+  actor_role      VARCHAR(10) NOT NULL,
+  action          VARCHAR(60) NOT NULL,                   -- e.g. pricing.updated, job.cancelled
+  entity_type     VARCHAR(30) NOT NULL,
+  entity_id       VARCHAR(40) NULL,
+  summary         VARCHAR(255) NOT NULL,
+  before_json     TEXT NULL,
+  after_json      TEXT NULL,
+  ip              VARCHAR(45) NULL,
+  created_at      DATETIME NOT NULL,
+  prev_hash       CHAR(64) NOT NULL,
+  hash            CHAR(64) NOT NULL,
+  INDEX idx_audit_action (action, created_at),
+  INDEX idx_audit_entity (entity_type, entity_id)
+) ENGINE=InnoDB;
+
+-- One row holding the newest audit hash. Locking it serializes audit writes.
+CREATE TABLE audit_chain_head (
+  id              TINYINT UNSIGNED PRIMARY KEY,
+  last_hash       CHAR(64) NOT NULL
+) ENGINE=InnoDB;
+
+-- Small event log the live stream (/api/stream) reads from: job, station and user channels.
+CREATE TABLE live_events (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  channel         VARCHAR(40) NOT NULL,                   -- job:UP-XXXXXX | station:2 | user:15
+  type            VARCHAR(30) NOT NULL,
+  payload         TEXT NOT NULL,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_live_channel (channel, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE qr_cache (

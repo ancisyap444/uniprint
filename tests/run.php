@@ -1,6 +1,6 @@
 <?php
 /**
- * Automated tests (unit + end-to-end API). Run: php tests/run.php
+ * End-to-end API tests. Run: php tests/run.php   (unit tests: vendor/bin/phpunit)
  * Uses a separate uniprint_test database and a test server on port 8099.
  */
 declare(strict_types=1);
@@ -11,12 +11,9 @@ const BASE = 'http://localhost:' . PORT;
 
 putenv('UNIPRINT_DB_NAME=' . TEST_DB);
 putenv('UNIPRINT_APP_URL=' . BASE);
+putenv('UNIPRINT_AUTH_REUSE_GRACE=0');   // so the refresh-token reuse test does not have to wait 30 s
 require dirname(__DIR__) . '/src/bootstrap.php';
 
-use UniPrint\Core\ApiException;
-use UniPrint\Core\Jwt;
-use UniPrint\Services\PdfInspector;
-use UniPrint\Services\Pricing;
 use UniPrint\Support\SamplePdf;
 
 $php = PHP_BINARY;
@@ -43,13 +40,19 @@ function section(string $title): void
     echo "\n\033[1m$title\033[0m\n";
 }
 
-/** Calls the API. Returns [status, json]. */
-function api(string $method, string $path, ?array $json = null, ?string $token = null, ?array $multipart = null): array
+/**
+ * Calls the API. Returns [status, json, raw body, response headers (lowercase name => list of values)].
+ * $extra = more request headers, e.g. ['Idempotency-Key' => 'abc', 'Cookie' => 'up_access=...'].
+ */
+function api(string $method, string $path, ?array $json = null, ?string $token = null, ?array $multipart = null, array $extra = []): array
 {
     $ch = curl_init(BASE . $path);
     $headers = ['Accept: application/json'];
     if ($token) {
         $headers[] = "Authorization: Bearer $token";
+    }
+    foreach ($extra as $k => $v) {
+        $headers[] = "$k: $v";
     }
     if ($json !== null) {
         $headers[] = 'Content-Type: application/json';
@@ -58,11 +61,42 @@ function api(string $method, string $path, ?array $json = null, ?string $token =
     if ($multipart !== null) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, $multipart);
     }
-    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_TIMEOUT => 30]);
+    $respHeaders = [];
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_TIMEOUT => 30,
+        CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$respHeaders) {
+            if (str_contains($line, ':')) {
+                [$k, $v] = explode(':', $line, 2);
+                $respHeaders[strtolower(trim($k))][] = trim($v);
+            }
+            return strlen($line);
+        },
+    ]);
     $body = curl_exec($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     curl_close($ch);
-    return [$status, json_decode((string) $body, true), (string) $body];
+    return [$status, json_decode((string) $body, true), (string) $body, $respHeaders];
+}
+
+/** Reads one cookie value out of Set-Cookie response headers. */
+function cookieFrom(array $headers, string $name): ?string
+{
+    foreach ($headers['set-cookie'] ?? [] as $line) {
+        if (str_starts_with($line, "$name=")) {
+            return rawurldecode(explode(';', substr($line, strlen($name) + 1), 2)[0]);
+        }
+    }
+    return null;
+}
+
+function setCookieLine(array $headers, string $name): string
+{
+    foreach ($headers['set-cookie'] ?? [] as $line) {
+        if (str_starts_with($line, "$name=")) {
+            return $line;
+        }
+    }
+    return '';
 }
 
 function login(string $email, string $password = 'UniPrint@2026'): string
@@ -82,7 +116,7 @@ function pdfUpload(string $token, int $pages, array $color = []): array
 
 // ===========================================================================
 section('Setup');
-$env = ['UNIPRINT_DB_NAME' => TEST_DB, 'UNIPRINT_APP_URL' => BASE] + getenv();
+$env = ['UNIPRINT_DB_NAME' => TEST_DB, 'UNIPRINT_APP_URL' => BASE, 'UNIPRINT_AUTH_REUSE_GRACE' => '0'] + getenv();
 $install = proc_open([$php, "$root/database/install.php", '--no-demo'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env);
 $installOut = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
 $code = proc_close($install);
@@ -112,60 +146,6 @@ check('test API server started on ' . BASE, $up);
 if (!$up) {
     exit(1);
 }
-
-// ===========================================================================
-section('Unit: pricing & page ranges');
-$rates = ['A4' => ['bw' => 2.0, 'color' => 8.0], 'Letter' => ['bw' => 2.0, 'color' => 8.0], 'Legal' => ['bw' => 3.0, 'color' => 10.0]];
-$fees = ['staple' => 2.0, 'spiral' => 35.0, 'rush' => 15.0, 'bulk_min_sides' => 100, 'bulk_discount_pct' => 10.0];
-check('"1-3, 5" parses to [1,2,3,5]', Pricing::parsePageRange('1-3, 5', 10) === [1, 2, 3, 5]);
-check('empty range means all pages', Pricing::parsePageRange('', 4) === [1, 2, 3, 4]);
-foreach (['0-2', '5-3', 'abc', '1-11'] as $bad) {
-    $threw = false;
-    try {
-        Pricing::parsePageRange($bad, 10);
-    } catch (ApiException $e) {
-        $threw = $e->status === 422 && isset($e->fields['page_range']);
-    }
-    check("invalid range \"$bad\" -> 422", $threw);
-}
-$q = Pricing::quote(['page_count' => 10, 'color_mode' => 'bw', 'copies' => 1], $rates, $fees);
-check('10 B&W pages = ₱20.00', $q['amount'] === 20.0, json_encode($q['amount']));
-$q = Pricing::quote(['page_count' => 30, 'color_mode' => 'auto', 'detected_color_pages' => [2, 9, 17], 'copies' => 1], $rates, $fees);
-check('ColorSense: 30 pages with 3 color = 27×2 + 3×8 = ₱78', $q['amount'] === 78.0, json_encode($q['amount']));
-check('ColorSense savings vs all-color = ₱162', $q['colorsense_savings'] === 162.0, json_encode($q['colorsense_savings']));
-$q = Pricing::quote(['page_count' => 9, 'color_mode' => 'bw', 'duplex' => true, 'copies' => 2], $rates, $fees);
-check('duplex: 9 pages × 2 copies = 18 sides on 10 sheets', $q['total_sides'] === 18 && $q['total_sheets'] === 10);
-$q = Pricing::quote(['page_count' => 100, 'color_mode' => 'bw', 'rush' => true, 'binding' => 'spiral'], $rates, $fees);
-check('bulk 10% off + spiral + rush = 200-20+35+15 = ₱230', $q['amount'] === 230.0, json_encode($q['amount']));
-$q = Pricing::quote(['page_count' => 5, 'color_mode' => 'color', 'paper_size' => 'Legal'], $rates, $fees);
-check('Legal color 5 pages = ₱50', $q['amount'] === 50.0);
-
-section('Unit: PDF page counting & JWT');
-$tmp = tempnam(sys_get_temp_dir(), 'pdf');
-file_put_contents($tmp, SamplePdf::make(7, [2]));
-check('server counts 7 pages in generated PDF', PdfInspector::countPages($tmp) === 7);
-check('PDF signature detected', PdfInspector::isPdf($tmp));
-file_put_contents($tmp, 'not a pdf');
-check('non-PDF rejected by signature check', !PdfInspector::isPdf($tmp));
-@unlink($tmp);
-$token = Jwt::encode(['sub' => 9, 'role' => 'student']);
-check('JWT round-trip keeps claims', Jwt::decode($token)['sub'] === 9);
-[$h, $p, $s] = explode('.', $token);
-$forged = $h . '.' . rtrim(strtr(base64_encode(json_encode(['sub' => 9, 'role' => 'admin', 'exp' => time() + 999])), '+/', '-_'), '=') . '.' . $s;
-$rejected = false;
-try {
-    Jwt::decode($forged);
-} catch (ApiException $e) {
-    $rejected = $e->status === 401;
-}
-check('JWT with edited payload (role=admin) is rejected', $rejected);
-$expired = false;
-try {
-    Jwt::decode(Jwt::encode(['sub' => 1, 'role' => 'student'], -10));
-} catch (ApiException $e) {
-    $expired = $e->status === 401;
-}
-check('expired JWT is rejected', $expired);
 
 // ===========================================================================
 section('API: public endpoints');
@@ -361,6 +341,143 @@ api('PATCH', '/api/staff/station', ['status' => 'open'], $staffEng);
 check('GET /api/admin/logs shows logged requests', $s === 200 && count($r['requests']) > 10);
 [$s, $r] = api('GET', '/api/me/stats', null, $student);
 check('GET /api/me/stats -> eco stats', $s === 200 && $r['stats']['sheets_saved'] >= 6);
+
+// ===========================================================================
+section('Security: httpOnly cookie sessions, refresh rotation, sign-out');
+[$s, $r, , $h] = api('POST', '/api/auth/login', ['email' => $email, 'password' => 'secret123']);
+$accessCookie = cookieFrom($h, 'up_access');
+$refresh1 = cookieFrom($h, 'up_refresh');
+$accessLine = setCookieLine($h, 'up_access');
+$refreshLine = setCookieLine($h, 'up_refresh');
+check('login sets an httpOnly access cookie (Path=/api, SameSite=Lax)', $s === 200 && $accessCookie !== null && str_contains($accessLine, 'HttpOnly') && str_contains($accessLine, 'Path=/api;') && str_contains($accessLine, 'SameSite=Lax'));
+check('refresh cookie is httpOnly and only sent to /api/auth', $refresh1 !== null && str_contains($refreshLine, 'HttpOnly') && str_contains($refreshLine, 'Path=/api/auth'));
+check('access token lives 15 minutes', ($r['expires_in'] ?? 0) === 900);
+[$s, $r] = api('GET', '/api/auth/me', null, null, null, ['Cookie' => "up_access=$accessCookie"]);
+check('GET /api/auth/me with only the cookie -> 200', $s === 200 && $r['user']['email'] === $email);
+[$s] = api('PATCH', '/api/auth/me', ['name' => 'Evil Rename'], null, null, ['Cookie' => "up_access=$accessCookie", 'Origin' => 'http://evil.example']);
+check('cookie write from another site (CSRF) -> 403', $s === 403);
+[$s] = api('PATCH', '/api/auth/me', ['name' => 'Test Student'], null, null, ['Cookie' => "up_access=$accessCookie", 'Origin' => BASE]);
+check('cookie write from our own origin -> 200', $s === 200);
+[$s, $r, , $h] = api('POST', '/api/auth/refresh', null, null, null, ['Cookie' => "up_refresh=$refresh1", 'Origin' => BASE]);
+$refresh2 = cookieFrom($h, 'up_refresh');
+$access2 = cookieFrom($h, 'up_access');
+check('POST /api/auth/refresh -> new access token + rotated refresh token', $s === 200 && $access2 && $refresh2 && $refresh2 !== $refresh1);
+[$s] = api('POST', '/api/auth/refresh', null, null, null, ['Cookie' => "up_refresh=$refresh1", 'Origin' => BASE]);
+check('reusing the OLD refresh token (stolen copy) -> 401', $s === 401);
+[$s] = api('POST', '/api/auth/refresh', null, null, null, ['Cookie' => "up_refresh=$refresh2", 'Origin' => BASE]);
+check('...and the whole session is revoked: the new refresh token fails too', $s === 401);
+[$s] = api('GET', '/api/auth/me', null, null, null, ['Cookie' => "up_access=$access2"]);
+check('...and its access token stops working at once', $s === 401);
+[$s] = api('POST', '/api/auth/refresh');
+check('refresh without a cookie -> 401', $s === 401);
+$t1 = login($email, 'secret123');
+$t2 = login($email, 'secret123');
+[$s, $r] = api('GET', '/api/auth/sessions', null, $t2);
+$current = array_values(array_filter($r['sessions'] ?? [], fn ($x) => $x['current']));
+check('GET /api/auth/sessions lists devices and marks the current one', $s === 200 && count($r['sessions']) >= 2 && count($current) === 1);
+[$s] = api('POST', '/api/auth/logout', null, $t1);
+check('POST /api/auth/logout -> 204', $s === 204);
+[$s] = api('GET', '/api/auth/me', null, $t1);
+check('token of a signed-out session is rejected -> 401', $s === 401);
+[$s, $r] = api('DELETE', '/api/auth/sessions', null, $t2);
+[$s2] = api('GET', '/api/auth/me', null, $t2);
+check('DELETE /api/auth/sessions signs out the other devices but not this one', $s === 200 && $s2 === 200);
+$student = $t2;
+
+section('Reliability: Idempotency-Key');
+[, $r] = pdfUpload($student, 3);
+$idemFile = $r['file']['id'];
+$jobBody = ['file_id' => $idemFile, 'station_id' => $lib, 'payment_method' => 'cash', 'color_mode' => 'bw'];
+$key = 'test-' . bin2hex(random_bytes(6));
+$jobsBefore = (int) \UniPrint\Core\Database::value('SELECT COUNT(*) FROM print_jobs WHERE file_id = ?', [$idemFile]);
+[$s1, $r1] = api('POST', '/api/jobs', $jobBody, $student, null, ['Idempotency-Key' => $key]);
+[$s2, $r2, , $h2] = api('POST', '/api/jobs', $jobBody, $student, null, ['Idempotency-Key' => $key]);
+$jobsAfter = (int) \UniPrint\Core\Database::value('SELECT COUNT(*) FROM print_jobs WHERE file_id = ?', [$idemFile]);
+check('same request + same key twice -> one job, same response', $s1 === 201 && $s2 === 201 && $r1['job']['ref'] === $r2['job']['ref'] && $jobsAfter - $jobsBefore === 1, "$jobsBefore -> $jobsAfter");
+check('the retry is marked Idempotent-Replayed: true', ($h2['idempotent-replayed'][0] ?? '') === 'true');
+[$s, $r] = api('POST', '/api/jobs', ['copies' => 2] + $jobBody, $student, null, ['Idempotency-Key' => $key]);
+check('same key with a different body -> 422 idempotency_key_reused', $s === 422 && $r['error']['code'] === 'idempotency_key_reused');
+[$s] = api('POST', '/api/jobs', $jobBody, $student, null, ['Idempotency-Key' => 'bad key!']);
+check('malformed key -> 400', $s === 400);
+$key2 = 'test-' . bin2hex(random_bytes(6));
+[$s1] = api('POST', '/api/jobs', ['station_id' => 999999] + $jobBody, $student, null, ['Idempotency-Key' => $key2]);
+[$s2] = api('POST', '/api/jobs', $jobBody, $student, null, ['Idempotency-Key' => $key2]);
+check('a failed request frees its key, so the fixed retry works', $s1 === 422 && $s2 === 201);
+$restockKey = 'restock-' . bin2hex(random_bytes(6));
+[, $inv] = api('GET', '/api/admin/inventory', null, $admin);
+$item = $inv['items'][0];
+api('POST', "/api/admin/inventory/{$item['id']}/restock", ['quantity' => 100], $admin, null, ['Idempotency-Key' => $restockKey]);
+api('POST', "/api/admin/inventory/{$item['id']}/restock", ['quantity' => 100], $admin, null, ['Idempotency-Key' => $restockKey]);
+$qty = (int) \UniPrint\Core\Database::value('SELECT quantity FROM inventory_items WHERE id = ?', [$item['id']]);
+check('double-clicked restock adds stock only once', $qty === (int) $item['quantity'] + 100, "{$item['quantity']} -> $qty");
+
+section('Smart station picker');
+[$s, $r] = api('POST', '/api/stations/recommend', ['page_count' => 4, 'color_mode' => 'color']);
+$byId = array_column($r['stations'] ?? [], null, 'id');
+check('POST /api/stations/recommend ranks every station', $s === 200 && count($r['stations']) === 3 && $r['recommended_id'] !== null);
+check('color job is never sent to the B&W-only station', $r['recommended_id'] !== $sas && !$byId[$sas]['eligible'] && in_array('Prints black & white only', $byId[$sas]['blockers'], true));
+check('the pick is badged and explained', in_array('recommended', $r['stations'][0]['badges'], true) && $r['stations'][0]['reasons'] !== []);
+[$s, $r] = api('POST', '/api/stations/recommend', ['page_count' => 300, 'paper_size' => 'Legal', 'color_mode' => 'bw']);
+$byId = array_column($r['stations'], null, 'id');
+check('station without enough Legal paper is ruled out', !$byId[$eng]['eligible'] && in_array('Not enough Legal paper', $byId[$eng]['blockers'], true));
+[$s] = api('POST', '/api/stations/recommend', ['page_count' => 0]);
+check('invalid options -> 422', $s === 422);
+
+section('Live updates (Server-Sent Events)');
+[, $me] = api('GET', '/api/auth/me', null, $student);
+$uid = $me['user']['id'];
+[$s, , $raw, $h] = api('GET', "/api/stream?channels=user:$uid", null, $student);
+preg_match('/id: (\d+)\nevent: hello/', $raw, $m);
+$liveFrom = (int) ($m[1] ?? 0);
+check('GET /api/stream -> text/event-stream with a hello event', $s === 200 && str_contains($h['content-type'][0] ?? '', 'text/event-stream') && $liveFrom > 0);
+[$s] = api('GET', '/api/stream?channels=user:' . ($uid + 1), null, $student);
+check("listening to someone else's channel -> 403", $s === 403);
+[, $r] = pdfUpload($student, 2);
+[, $r] = api('POST', '/api/jobs', ['file_id' => $r['file']['id'], 'station_id' => $lib, 'payment_method' => 'cash'], $student);
+$liveRef = $r['job']['ref'];
+api('PATCH', "/api/staff/jobs/$liveRef/status", ['status' => 'printing'], $staffLib);
+[$s, , $raw] = api('GET', "/api/stream?channels=job:$liveRef,user:$uid", null, $student, null, ['Last-Event-ID' => (string) $liveFrom]);
+check('stream replays what happened since Last-Event-ID (job.updated)', str_contains($raw, 'event: job.updated') && str_contains($raw, '"status":"printing"'));
+check('...including the notification for the student', str_contains($raw, 'event: notification'));
+[$s, , $raw] = api('GET', "/api/stream?channels=station:$lib", null, $staffLib, null, ['Last-Event-ID' => (string) $liveFrom]);
+check("staff board gets queue.updated for its station", $s === 200 && str_contains($raw, 'event: queue.updated'));
+[$s] = api('GET', "/api/stream?channels=station:$lib", null, $staffEng);
+check("staff cannot watch another station's board -> 403", $s === 403);
+
+section('Email outbox (transactional queue + retries)');
+$q = \UniPrint\Services\EmailQueue::stats();
+check('job emails go through the outbox (none stuck pending)', $q['pending'] === 0 && ($q['skipped'] + $q['sent']) > 0, json_encode($q));
+[$s, $r] = api('GET', '/api/admin/logs', null, $admin);
+check('admin API activity shows the outbox', $s === 200 && isset($r['email_queue']['stats']) && count($r['email_queue']['items']) > 0);
+$failedId = \UniPrint\Core\Database::insert('email_queue', ['to_email' => 'x@uniprint.local', 'to_name' => 'X', 'subject' => 'Retry me', 'html' => '<p>x</p>', 'template' => 'test', 'status' => 'failed', 'attempts' => 5]);
+[$s, $r] = api('POST', "/api/admin/emails/$failedId/retry", null, $admin);
+check('admin can retry a failed email', $s === 200 && in_array($r['email']['status'], ['sent', 'skipped'], true));
+[$s] = api('POST', "/api/admin/emails/$failedId/retry", null, $admin);
+check('retrying an email that already went out -> 409', $s === 409);
+
+section('Audit trail (append-only, hash-chained)');
+[$s, $r] = api('GET', '/api/admin/audit?limit=500', null, $admin);
+$actions = array_column($r['entries'] ?? [], 'action');
+check('GET /api/admin/audit -> chain verified', $s === 200 && $r['chain']['ok'] === true && $r['chain']['checked'] > 5, json_encode($r['chain'] ?? null));
+foreach (['auth.login', 'pricing.updated', 'inventory.restocked', 'job.printing', 'job.claimed', 'job.refunded', 'ticket.replied', 'station.updated'] as $a) {
+    check("audited: $a", in_array($a, $actions, true));
+}
+$pricing = array_values(array_filter($r['entries'], fn ($e) => $e['action'] === 'pricing.updated'))[0] ?? null;
+check('audit entries keep before/after values', $pricing && isset($pricing['before']['rates'], $pricing['after']['rates']));
+[$s] = api('GET', '/api/admin/audit', null, $staffLib);
+check('staff cannot read the audit log -> 403', $s === 403);
+$blocked = false;
+try {
+    \UniPrint\Core\Database::query("UPDATE audit_log SET summary = 'nothing to see here' WHERE id = 2");
+} catch (\PDOException $e) {
+    $blocked = str_contains($e->getMessage(), 'append-only');
+}
+check('database refuses to edit audit rows (trigger)', $blocked);
+// Simulate an attacker with full database rights: drop the trigger and edit a row.
+\UniPrint\Core\Database::pdo()->exec('DROP TRIGGER audit_log_no_update');
+\UniPrint\Core\Database::query("UPDATE audit_log SET summary = 'nothing to see here' WHERE id = 2");
+[, $r] = api('GET', '/api/admin/audit', null, $admin);
+check('...and if someone edits a row anyway, the hash chain catches it', $r['chain']['ok'] === false && $r['chain']['broken_at'] === 2, json_encode($r['chain']));
 
 section('External API: goQR.me (needs internet)');
 [$s, $r] = api('GET', "/api/jobs/$ref/qr", null, $student);

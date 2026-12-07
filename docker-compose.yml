@@ -1,0 +1,68 @@
+# One command to run all of UniPrint:   docker compose up --build
+# Then open http://localhost:8080 (demo password for every account: UniPrint@2026)
+#
+#   db      MariaDB, data kept in the "db-data" volume
+#   app     Apache + PHP: the website and the REST API
+#   worker  sends queued emails with retries and runs the scheduled cleanup
+#
+# Optional keys: put them in a .env file next to this one, e.g. UNIPRINT_BREVO_API_KEY=...
+
+x-uniprint-env: &uniprint-env
+  UNIPRINT_DB_HOST: db
+  UNIPRINT_DB_NAME: uniprint
+  UNIPRINT_DB_USER: uniprint
+  UNIPRINT_DB_PASS: uniprint
+  UNIPRINT_APP_URL: ${UNIPRINT_APP_URL:-http://localhost:8080}
+  UNIPRINT_JWT_SECRET: ${UNIPRINT_JWT_SECRET:-docker-dev-secret-change-me-before-going-live}
+  UNIPRINT_QUEUE_DRAIN_AFTER_RESPONSE: "false"      # the worker sends the emails
+  UNIPRINT_BREVO_API_KEY: ${UNIPRINT_BREVO_API_KEY:-}
+  UNIPRINT_BREVO_SENDER: ${UNIPRINT_BREVO_SENDER:-}
+  UNIPRINT_GOOGLE_CLIENT_ID: ${UNIPRINT_GOOGLE_CLIENT_ID:-}
+
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: uniprint
+      MARIADB_USER: uniprint
+      MARIADB_PASSWORD: uniprint
+      MARIADB_ROOT_PASSWORD: uniprint-root
+      TZ: Asia/Manila
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    ports:
+      - "8080:80"
+    environment: *uniprint-env
+    volumes:
+      - uploads:/var/www/html/storage/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["php", "worker.php"]
+    environment:
+      <<: *uniprint-env
+      UNIPRINT_SKIP_INSTALL: "1"                    # the app container installs the tables
+    volumes:
+      - uploads:/var/www/html/storage/uploads     # cleanup deletes old uploads here
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  uploads:

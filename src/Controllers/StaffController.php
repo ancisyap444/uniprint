@@ -119,7 +119,10 @@ final class StaffController
             'status_note' => 'string|max:160',
         ]);
         $stationId = $this->stationId($r);
-        Database::update('stations', ['status' => $d['status'], 'status_note' => $d['status_note'] ?? null], 'id = ?', [$stationId]);
+        $before = Database::one('SELECT * FROM stations WHERE id = ?', [$stationId]);
+        $changes = ['status' => $d['status'], 'status_note' => $d['status_note'] ?? null];
+        Database::update('stations', $changes, 'id = ?', [$stationId]);
+        AdminController::stationChanged($before, $changes);
         return ['station' => CatalogController::presentStation(Database::one('SELECT * FROM stations WHERE id = ?', [$stationId]))];
     }
 

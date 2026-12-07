@@ -70,7 +70,16 @@ final class Erp
                 'actor_user_id' => $actorId,
                 'note' => $note,
             ]);
-            return Database::one('SELECT * FROM inventory_items WHERE id = ?', [$itemId]);
+            $fresh = Database::one('SELECT * FROM inventory_items WHERE id = ?', [$itemId]);
+            Audit::record(
+                $qty >= 0 ? 'inventory.restocked' : 'inventory.adjusted',
+                'inventory_item',
+                $itemId,
+                sprintf('%s %s: %+d %s (%d -> %d)%s', $item['sku'], $item['name'], $qty, $item['unit'], (int) $item['quantity'], (int) $fresh['quantity'], $note ? " — $note" : ''),
+                ['quantity' => (int) $item['quantity']],
+                ['quantity' => (int) $fresh['quantity']]
+            );
+            return $fresh;
         });
     }
 

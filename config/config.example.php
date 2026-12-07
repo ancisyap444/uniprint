@@ -20,7 +20,21 @@ return [
 
     // Secret used to sign JSON Web Tokens. CHANGE THIS on the live server (any long random string).
     'jwt_secret'   => 'change-me-to-a-long-random-string-uniprint-dev-only',
-    'jwt_ttl_days' => 7,
+
+    // Sign-in sessions. The browser keeps both tokens in httpOnly cookies (JavaScript cannot read them):
+    // a short-lived access token (JWT) and a long-lived refresh token that is rotated on every use.
+    'auth' => [
+        'access_minutes' => 15,
+        'refresh_days'   => 30,
+    ],
+
+    // Email outbox. Emails are queued in the database and sent with retries by worker.php.
+    // drain_after_response: also send due emails at the end of API requests, for hosts where
+    // you cannot run a worker (shared hosting, the local php -S server). Docker turns this off.
+    'queue' => [
+        'drain_after_response' => true,
+        'max_attempts'         => 5,
+    ],
 
     'uploads' => [
         'max_mb' => 25,

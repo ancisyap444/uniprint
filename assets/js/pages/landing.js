@@ -1,7 +1,7 @@
 /* Landing page: live station queues (GET /api/stations) and campus eco stats (GET /api/stats/eco). */
 (async function () {
   const user = API.user();
-  if (user && API.token()) {
+  if (user) {
     // Already signed in: point the header buttons at the right place
     const home = UI.homeFor(user.role);
     document.getElementById('signInLink').textContent = 'Open UniPrint';

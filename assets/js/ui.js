@@ -71,8 +71,9 @@ const UI = {
   },
   /** Call at the top of a protected page. Redirects to login (or the right home) if needed. */
   requireAuth(roles) {
+    // The real check happens on the server (httpOnly cookie); this only avoids drawing a page for nobody.
     const user = API.user();
-    if (!API.token() || !user) {
+    if (!user) {
       location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search);
       throw new Error('redirecting');
     }
@@ -82,8 +83,8 @@ const UI = {
     }
     return user;
   },
-  signOut() {
-    API.clearSession();
+  async signOut() {
+    await API.signOut();
     location.href = '/login.html';
   },
 
@@ -107,6 +108,7 @@ const UI = {
         <a class="brand" href="${UI.homeFor(user?.role)}"><span class="inkmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>UniPrint</a>
         <nav class="nav" aria-label="Main">${nav}</nav>
         <div class="topbar-right">
+          <span class="live-pill" id="livePill" hidden title="Updates arrive instantly (Server-Sent Events)"><i></i>Live</span>
           <div class="who"><b>${UI.esc(user?.name || '')}</b>${UI.esc(subtitle)}</div>
           <button class="icon-btn" id="bellBtn" aria-label="Notifications" aria-expanded="false">${ICONS.bell}<span class="badge-dot" id="bellCount" hidden>0</span></button>
           <button class="icon-btn" id="signOutBtn" aria-label="Sign out" title="Sign out">${ICONS.out}</button>
@@ -126,7 +128,65 @@ const UI = {
     UI.bell.init();
   },
 
-  // ---------- notifications bell (polls every 15 s) ----------
+  // ---------- live updates (one Server-Sent Events connection per page) ----------
+  /* UI.live.subscribe('job:UP-7F3K2Q', (data, type) => ...) returns an unsubscribe function.
+     All subscriptions share one EventSource to /api/stream. The server pushes an event the moment
+     something changes; pages keep a slow poll as a safety net in case the stream is unavailable. */
+  live: {
+    subs: new Map(),          // channel -> Set of callbacks
+    es: null,
+    lastId: 0,
+    failures: 0,
+    timer: null,
+    TYPES: ['job.updated', 'queue.updated', 'station.updated', 'notification'],
+
+    subscribe(channel, fn) {
+      if (!this.subs.has(channel)) this.subs.set(channel, new Set());
+      this.subs.get(channel).add(fn);
+      this.reconnectSoon();
+      return () => {
+        this.subs.get(channel)?.delete(fn);
+        if (!this.subs.get(channel)?.size) this.subs.delete(channel);
+        this.reconnectSoon();
+      };
+    },
+    reconnectSoon(delay = 0) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.connect(), delay);
+    },
+    connect() {
+      this.es?.close();
+      this.es = null;
+      const channels = [...this.subs.keys()];
+      if (!channels.length || !window.EventSource) { this.show(false); return; }
+      const url = `/api/stream?channels=${encodeURIComponent(channels.join(','))}${this.lastId ? '&last_event_id=' + this.lastId : ''}`;
+      const es = new EventSource(url);
+      this.es = es;
+      const track = (e) => { if (e.lastEventId) this.lastId = Number(e.lastEventId); };
+      es.addEventListener('hello', (e) => { track(e); this.failures = 0; this.show(true); });
+      this.TYPES.forEach((type) => es.addEventListener(type, (e) => {
+        track(e);
+        let data = {};
+        try { data = JSON.parse(e.data); } catch { /* ignore */ }
+        this.subs.get(data.channel)?.forEach((fn) => fn(data, type));
+      }));
+      es.onerror = () => {
+        // CONNECTING = normal: the server ended this round and the browser reconnects by itself.
+        if (es.readyState !== EventSource.CLOSED) return;
+        // CLOSED = the server refused (usually the 15-minute access token expired). Refresh and retry.
+        this.show(false);
+        this.failures++;
+        if (this.failures > 4) return;   // give up; the pages' fallback polling keeps working
+        API.refresh().finally(() => this.reconnectSoon(1500 * this.failures));
+      };
+    },
+    show(on) {
+      const pill = document.getElementById('livePill');
+      if (pill) pill.hidden = !on;
+    },
+  },
+
+  // ---------- notifications bell (live; a slow poll is the fallback) ----------
   bell: {
     lastSeenId: Number(sessionStorage.getItem('uniprint.lastNotif') || 0),
     open: false,
@@ -144,7 +204,9 @@ const UI = {
         if (this.open && !panel.contains(e.target)) { this.open = false; panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
       });
       this.refresh();
-      UI.poll(() => this.refresh(), 15000);
+      const me = API.user();
+      if (me?.id) UI.live.subscribe(`user:${me.id}`, () => this.refresh());
+      UI.poll(() => this.refresh(), 60000);
     },
     async refresh() {
       let data;

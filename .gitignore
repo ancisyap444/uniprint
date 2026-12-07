@@ -15,3 +15,7 @@ Thumbs.db
 # Production config (secrets) and the upload package
 deploy/
 *.tar.gz
+
+# Composer packages and test cache (install with: composer install)
+vendor/
+.phpunit.cache/

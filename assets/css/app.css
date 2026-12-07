@@ -452,3 +452,18 @@ dialog::backdrop { background: rgba(26, 30, 41, .5); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---- Live updates indicator (Server-Sent Events) ---- */
+.live-pill { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border-radius: var(--r-pill); background: var(--ok-wash); color: var(--ok); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .02em; }
+.live-pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+@media (max-width: 640px) { .live-pill { display: none; } }
+
+/* ---- Smart station picker ---- */
+.station-opt.is-best:not(:has(input:checked)) { border-color: var(--ok); }
+.pick-badge { display: inline-block; margin-left: .25rem; padding: .05rem .45rem; border-radius: var(--r-pill); font-size: .6875rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; vertical-align: 2px; }
+.pick-badge.recommended { background: var(--ok); color: #fff; }
+.pick-badge.fastest { background: var(--cyan-wash); color: var(--cyan-ink); }
+
+/* ---- Signed-in devices (profile) ---- */
+.device { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--rule); }
+.device:first-child { border-top: 0; }

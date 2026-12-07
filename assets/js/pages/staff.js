@@ -1,5 +1,6 @@
 /* Staff queue board.
-   API: GET /api/staff/queue (every 5 s), PATCH /api/staff/jobs/{ref}/status,
+   API: GET /api/staff/queue (on every live event, plus a 30 s safety poll), PATCH /api/staff/jobs/{ref}/status,
+        GET /api/stream?channels=station:{id} (Server-Sent Events),
         GET /api/staff/jobs/{ref}/file, POST /api/staff/scan | claim, PATCH /api/staff/station */
 (async function () {
   const user = UI.requireAuth(['staff', 'admin']);
@@ -230,7 +231,7 @@
       $('pickupBack').addEventListener('click', () => { $('pickupDialog').close(); });
       $('claimBtn')?.addEventListener('click', (e) => UI.busy(e.currentTarget, async () => {
         try {
-          await API.post('/api/staff/claim', proof);
+          await API.post('/api/staff/claim', proof, { idempotent: true });
           $('pickupDialog').close();
           UI.toast(`${job.ref} handed over${job.amount_to_collect > 0 ? ' and marked paid' : ''}.`, 'ok');
           load();
@@ -252,6 +253,17 @@
   $('closePickup').addEventListener('click', () => $('pickupDialog').close());
   $('pickupDialog').addEventListener('close', stopScanner);
 
+  // Live: new jobs, payments and cancellations appear the moment they happen.
+  let unsubscribe = null;
+  let reloadTimer = null;
+  const reloadSoon = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 150); };   // a burst of events = one reload
+  function watchStation() {
+    unsubscribe?.();
+    const id = isAdmin ? stationId : user.station_id;
+    if (id) unsubscribe = UI.live.subscribe(`station:${id}`, reloadSoon);
+  }
+  if (isAdmin) $('stationPick').addEventListener('change', watchStation);
+  watchStation();
   load();
-  UI.poll(load, 5000);
+  UI.poll(load, 30000);
 })();

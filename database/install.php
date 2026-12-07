@@ -38,6 +38,18 @@ try {
 }
 $out("Database `{$db['name']}` ready.");
 
+// --if-empty: used by Docker on every start. Install only when the tables do not exist yet.
+if (in_array('--if-empty', $argv, true)) {
+    $exists = Database::value(
+        'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
+        [$db['name'], 'users']
+    );
+    if ((int) $exists > 0) {
+        $out('Tables already exist; nothing to do.');
+        exit(0);
+    }
+}
+
 // 2. Run schema.sql ---------------------------------------------------------
 $sql = file_get_contents(__DIR__ . '/schema.sql');
 $sql = preg_replace('/^\s*--.*$/m', '', $sql);
@@ -47,6 +59,23 @@ foreach (preg_split('/;\s*(\r?\n|$)/', $sql) as $statement) {
     }
 }
 $out('Tables created.');
+
+// The audit log is append-only. Triggers make MySQL itself refuse UPDATE and DELETE.
+// Some shared hosts do not allow CREATE TRIGGER; the hash chain still detects tampering there.
+Database::insert('audit_chain_head', ['id' => 1, 'last_hash' => str_repeat('0', 64)]);
+try {
+    foreach (['UPDATE', 'DELETE'] as $op) {
+        $name = 'audit_log_no_' . strtolower($op);
+        Database::pdo()->exec("DROP TRIGGER IF EXISTS $name");
+        Database::pdo()->exec(
+            "CREATE TRIGGER $name BEFORE $op ON audit_log FOR EACH ROW
+             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only'"
+        );
+    }
+    $out('Audit log locked (append-only triggers).');
+} catch (PDOException $e) {
+    $out('(Could not create audit triggers: ' . $e->getMessage() . '. The hash chain still detects edits.)');
+}
 
 // 3. Base data ----------------------------------------------------------------
 $uploads = UNIPRINT_ROOT . '/storage/uploads';

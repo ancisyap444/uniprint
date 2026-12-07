@@ -6,6 +6,12 @@ namespace UniPrint\Core;
 /** An HTTP response. Controllers return one of these (or a plain array = 200 JSON). */
 final class Response
 {
+    /** For streamed responses (Server-Sent Events): writes the body itself. */
+    public ?\Closure $stream = null;
+
+    /** Set-Cookie headers (several are allowed, so they are kept apart from $headers). */
+    public array $cookies = [];
+
     public function __construct(
         public int $status = 200,
         public mixed $body = null,
@@ -49,11 +55,40 @@ final class Response
         ], true);
     }
 
+    /** A streamed response: $writer echoes and flushes the body as it goes. */
+    public static function stream(callable $writer, array $headers): self
+    {
+        $r = new self(200, null, $headers);
+        $r->stream = \Closure::fromCallable($writer);
+        return $r;
+    }
+
+    /** Adds a cookie. httpOnly cookies cannot be read by JavaScript, so XSS cannot steal them. */
+    public function withCookie(string $name, string $value, int $maxAge, string $path, bool $secure): self
+    {
+        $this->cookies[] = sprintf(
+            '%s=%s; Max-Age=%d; Path=%s; HttpOnly; SameSite=Lax%s',
+            $name,
+            rawurlencode($value),
+            $maxAge,
+            $path,
+            $secure ? '; Secure' : ''
+        );
+        return $this;
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
         foreach ($this->headers as $name => $value) {
             header($name . ': ' . $value);
+        }
+        foreach ($this->cookies as $cookie) {
+            header('Set-Cookie: ' . $cookie, false);
+        }
+        if ($this->stream !== null) {
+            ($this->stream)();
+            return;
         }
         if ($this->status === 204) {
             return;

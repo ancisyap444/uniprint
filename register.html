@@ -67,7 +67,7 @@
   <script src="/assets/js/api.js"></script>
   <script src="/assets/js/ui.js"></script>
   <script>
-    /* Register: POST /api/auth/register -> 201 Created { token, user } */
+    /* Register: POST /api/auth/register -> 201 Created { user } + httpOnly session cookies */
     (function () {
       const form = document.getElementById('registerForm');
       const next = UI.params().get('next');
@@ -77,7 +77,7 @@
         await UI.busy(document.getElementById('registerBtn'), async () => {
           try {
             const session = await API.post('/api/auth/register', UI.formData(form));
-            API.setSession(session.token, session.user);
+            API.setUser(session.user);
             location.href = next || '/app/';
           } catch (err) {
             UI.showError(err, form);

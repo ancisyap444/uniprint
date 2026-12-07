@@ -82,3 +82,18 @@ details.data summary { cursor: pointer; color: var(--graphite); }
 .code-ok { color: var(--ok); font-weight: 600; } .code-warn { color: #8A5A00; font-weight: 600; } .code-err { color: var(--danger); font-weight: 600; }
 .ticket-card { padding: 1.1rem 0; border-top: 1px solid var(--rule); }
 .ticket-card:first-child { border-top: 0; }
+
+/* ---- Audit trail ---- */
+.chain { display: flex; align-items: center; gap: .75rem; padding: .85rem 1rem; border-radius: var(--r-ctl); margin-bottom: 1.25rem; }
+.chain.ok { background: var(--ok-wash); color: var(--ok); }
+.chain.bad { background: var(--danger-wash); color: var(--danger); }
+.chain b { font-size: var(--fs-md); }
+.audit-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.audit-filters .select, .audit-filters .input { width: auto; min-height: 36px; }
+.diff { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; margin: .4rem 0 0; font-size: var(--fs-xs); }
+.diff dt { color: var(--graphite); }
+.diff dd { margin: 0; font-variant-numeric: tabular-nums; }
+.diff del { color: var(--danger); text-decoration: line-through; }
+.diff ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.hash { font-family: ui-monospace, Consolas, monospace; font-size: .6875rem; color: var(--mist); }
+.actor-role { font-size: .6875rem; text-transform: uppercase; letter-spacing: .04em; color: var(--graphite); }

@@ -9,6 +9,7 @@ use UniPrint\Core\Request;
 use UniPrint\Core\Validator;
 use UniPrint\Services\Pricing;
 use UniPrint\Services\Queue;
+use UniPrint\Services\StationAdvisor;
 
 /** Public endpoints: health, config, stations, pricing, quotes, campus eco stats. */
 final class CatalogController
@@ -71,6 +72,34 @@ final class CatalogController
     /** POST /api/quotes — calculate a price WITHOUT creating a job (used by the live price box). */
     public function quote(Request $r): array
     {
+        $quote = Pricing::quote($this->jobOptions($r));
+        unset($quote['pages']);
+        return ['quote' => $quote];
+    }
+
+    /**
+     * POST /api/stations/recommend — same body as /api/quotes. Ranks the stations for this job:
+     * when it would be ready at each one, and which can actually print it (color, stock, status).
+     */
+    public function recommend(Request $r): array
+    {
+        $d = $this->jobOptions($r);
+        $quote = Pricing::quote($d);
+        $need = [
+            'total_sides' => $quote['total_sides'],
+            'total_sheets' => $quote['total_sheets'],
+            'color_pages' => $quote['color_pages'],
+            'bw_pages' => $quote['bw_pages'],
+            'copies' => $quote['copies'],
+            'paper_size' => $d['paper_size'] ?? 'A4',
+            'rush' => (bool) ($d['rush'] ?? false),
+        ];
+        return ['need' => $need] + StationAdvisor::recommend($need);
+    }
+
+    /** Validated print options shared by /api/quotes and /api/stations/recommend. */
+    private function jobOptions(Request $r): array
+    {
         $body = $r->body();
         $d = Validator::check($body, [
             'page_count' => 'required|int|min:1|max:2000',
@@ -83,9 +112,7 @@ final class CatalogController
             'rush'       => 'bool',
         ]);
         $d['detected_color_pages'] = is_array($body['detected_color_pages'] ?? null) ? $body['detected_color_pages'] : [];
-        $quote = Pricing::quote($d);
-        unset($quote['pages']);
-        return ['quote' => $quote];
+        return $d;
     }
 
     /** GET /api/stats/eco — campus-wide sustainability counter. */

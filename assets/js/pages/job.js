@@ -1,5 +1,6 @@
 /* Job tracker page.
-   API: GET /api/jobs/{ref} (every 5 s), GET /api/jobs/{ref}/qr,
+   API: GET /api/jobs/{ref} (on every live event, plus a 30 s safety poll), GET /api/jobs/{ref}/qr,
+        GET /api/stream?channels=job:{ref} (Server-Sent Events),
         POST /api/jobs/{ref}/cancel | checkout | reprint */
 (async function () {
   UI.requireAuth(['student']);
@@ -200,7 +201,7 @@
 
     document.getElementById('reprintBtn')?.addEventListener('click', (e) => UI.busy(e.currentTarget, async () => {
       try {
-        const { job: fresh, next } = await API.post(`/api/jobs/${ref}/reprint`, {});
+        const { job: fresh, next } = await API.post(`/api/jobs/${ref}/reprint`, {}, { idempotent: true });
         location.href = next?.checkout_url || `/app/job.html?ref=${fresh.ref}&new=1`;
       } catch (err) { UI.showError(err); }
     }));
@@ -226,6 +227,8 @@
     UI.toast(job.status === 'queued' ? `Sent to ${job.station.name}.` : 'Job created.', 'ok');
     history.replaceState(null, '', `/app/job.html?ref=${ref}`);
   }
-  UI.poll(() => { if (job && ACTIVE.includes(job.status)) load(); }, 5000);
+  // Live: the server pushes job.updated the moment staff move this job. The slow poll is only a safety net.
+  UI.live.subscribe(`job:${ref}`, () => load());
+  UI.poll(() => { if (job && ACTIVE.includes(job.status)) load(); }, 30000);
   document.addEventListener('uniprint:notification', load);
 })();

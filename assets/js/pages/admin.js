@@ -1,5 +1,6 @@
 /* Admin console (sections switched by the #hash).
-   API: /api/admin/analytics, inventory, sales, pricing, customers, tickets, stations, logs */
+   API: /api/admin/analytics, inventory, sales, pricing, customers, tickets, stations, logs, audit,
+        POST /api/admin/emails/{id}/retry */
 (function () {
   UI.requireAuth(['admin']);
   UI.mountShell('dashboard');
@@ -9,7 +10,7 @@
   const SERIES = { bw: 'var(--series-1)', auto: 'var(--series-2)', color: 'var(--series-3)' };
   let stopPoll = null;
 
-  const sections = { dashboard, inventory, sales, pricing, customers, feedback, stations, logs };
+  const sections = { dashboard, inventory, sales, pricing, customers, feedback, stations, logs, audit };
 
   async function route() {
     const name = (location.hash || '#dashboard').slice(1);
@@ -111,7 +112,7 @@
           </tbody></table></div>` : '<p class="muted small" style="margin:.5rem 0 0">Every station has enough paper and toner.</p>'}
         </section>
       </div>`;
-    stopPoll = UI.poll(() => { if (location.hash === '' || location.hash === '#dashboard') dashboard(); }, 30000);
+    if (!stopPoll) stopPoll = UI.poll(() => { if (location.hash === '' || location.hash === '#dashboard') dashboard(); }, 30000);
   }
 
   // ================================================================ ERP: inventory
@@ -153,7 +154,7 @@
       if (!qty) { UI.toast('Enter how many to add (use a negative number to correct a count).', 'error'); return; }
       await UI.busy(f.querySelector('button'), async () => {
         try {
-          const { item } = await API.post(`/api/admin/inventory/${f.dataset.restock}/restock`, { quantity: qty, note: 'Restocked from admin' });
+          const { item } = await API.post(`/api/admin/inventory/${f.dataset.restock}/restock`, { quantity: qty, note: 'Restocked from admin' }, { idempotent: true });
           UI.toast(`${item.name}: now ${UI.int(item.quantity)} ${item.unit}.`, 'ok');
           inventory();
         } catch (err) { UI.showError(err); }
@@ -344,9 +345,26 @@
   async function logs() {
     const d = await API.get('/api/admin/logs');
     const codeClass = (c) => (c < 300 ? 'code-ok' : c < 500 ? 'code-warn' : 'code-err');
+    const q = d.email_queue;
+    const qStatus = (m) => ({
+      pending: `<span class="code-warn">Waiting</span><br><span class="xsmall muted">${m.attempts ? `try ${m.attempts + 1} of ${m.max_attempts} at ${UI.time(m.next_attempt_at)}` : 'about to send'}</span>`,
+      sending: '<span class="muted">Sending…</span>',
+      sent: '<span class="code-ok">Sent</span>',
+      skipped: '<span class="muted">Skipped</span>',
+      failed: `<span class="code-err">Failed</span><br><span class="xsmall muted">after ${m.attempts} ${m.attempts === 1 ? 'try' : 'tries'}</span>`,
+    }[m.status] || m.status);
     view.innerHTML = `
-      ${head('API activity', 'The latest requests to the UniPrint REST API and emails sent through Brevo. Refreshes every 5 seconds.')}
+      ${head('API activity', 'The latest requests to the UniPrint REST API, the email outbox, and every send attempt through Brevo. Refreshes every 5 seconds.')}
       <div class="dash">
+        <section class="sheet flat span-2">
+          <div class="spread"><h3>Email outbox</h3>
+            <span class="row small">${['pending', 'sent', 'failed', 'skipped'].map((k) => `<span class="tag">${k} ${q.stats[k]}</span>`).join('')}</span></div>
+          <p class="small muted" style="margin:.25rem 0 .75rem">Emails are saved in the same database transaction as the change that caused them, then sent by a worker. Temporary failures are retried after 1, 5, 25 and 125 minutes.</p>
+          <div class="table-wrap"><table class="table"><thead><tr><th>Queued</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody>
+            ${q.items.map((m) => `<tr><td class="xsmall">${UI.date(m.created_at)}</td><td>${UI.esc(m.to_email)}</td><td>${UI.esc(m.subject)}${m.last_error ? `<br><span class="xsmall muted">${UI.esc(m.last_error)}</span>` : ''}</td>
+              <td>${qStatus(m)}</td><td class="right">${['failed', 'pending'].includes(m.status) ? `<button class="btn btn-ghost btn-sm" data-retry="${m.id}">Retry now</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">The outbox is empty.</td></tr>'}
+          </tbody></table></div>
+        </section>
         <section class="sheet flat span-2">
           <h3>Requests</h3>
           <div class="table-wrap"><table class="table"><thead><tr><th>Time</th><th>Request</th><th>Status</th><th class="right">User</th><th class="right">Duration</th></tr></thead><tbody>
@@ -362,7 +380,67 @@
           </tbody></table></div>
         </section>
       </div>`;
-    stopPoll = UI.poll(() => { if (location.hash === '#logs') logs(); }, 5000);
+    view.querySelectorAll('[data-retry]').forEach((b) => b.addEventListener('click', () => UI.busy(b, async () => {
+      try {
+        const { email } = await API.post(`/api/admin/emails/${b.dataset.retry}/retry`, {}, { idempotent: true });
+        UI.toast(email.status === 'sent' ? 'Email sent.' : email.status === 'skipped' ? 'Skipped: Brevo is not configured.' : `Still failing: ${email.last_error || 'unknown error'}`, email.status === 'sent' ? 'ok' : 'error');
+        logs();
+      } catch (err) { UI.showError(err); }
+    })));
+    if (!stopPoll) stopPoll = UI.poll(() => { if (location.hash === '#logs') logs(); }, 5000);
+  }
+
+  // ================================================================ Audit trail
+  /** { rates: { A4: { bw: 2 } } } -> { 'rates.A4.bw': 2 } so before/after can be compared line by line. */
+  function flatten(obj, prefix = '', out = {}) {
+    for (const [k, v] of Object.entries(obj || {})) {
+      const key = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === 'object') flatten(v, key, out); else out[key] = v;
+    }
+    return out;
+  }
+  function diffHtml(before, after) {
+    const b = flatten(before);
+    const a = flatten(after);
+    const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => String(b[k] ?? '') !== String(a[k] ?? ''));
+    if (!keys.length) return '';
+    return `<dl class="diff">${keys.slice(0, 8).map((k) => `<dt>${UI.esc(k)}</dt><dd>${k in b ? `<del>${UI.esc(b[k])}</del> → ` : ''}<ins>${UI.esc(a[k] ?? '—')}</ins></dd>`).join('')}</dl>`;
+  }
+
+  async function audit(filters = {}) {
+    const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+    const d = await API.get('/api/admin/audit' + (qs ? '?' + qs : ''));
+    const c = d.chain;
+    view.innerHTML = `
+      ${head('Audit trail', 'Who changed what: prices, stock, stations, job status, refunds and staff sign-ins. Entries cannot be edited or deleted.')}
+      <div class="chain ${c.ok ? 'ok' : 'bad'}" role="status">
+        <b>${c.ok ? '✓ Chain verified' : '✗ Tampering detected'}</b>
+        <span class="small">${c.ok
+          ? `All ${UI.int(c.checked)} entries re-hashed: nothing was edited or deleted.`
+          : `${c.broken_at ? `At entry #${c.broken_at}: ` : ''}${UI.esc(c.reason)}`}</span>
+      </div>
+      <form class="audit-filters" id="auditFilters">
+        <select class="select" name="action" aria-label="Action">
+          <option value="">All actions</option>
+          ${d.actions.map((a) => `<option value="${UI.esc(a)}" ${a === filters.action ? 'selected' : ''}>${UI.esc(a)}</option>`).join('')}
+        </select>
+        <input class="input" name="q" placeholder="Search, e.g. UP-7F3K or A4" value="${UI.esc(filters.q || '')}" aria-label="Search">
+        <button class="btn btn-ghost btn-sm">Filter</button>
+      </form>
+      <section class="sheet flat"><div class="table-wrap"><table class="table">
+        <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>What happened</th><th class="right">Hash</th></tr></thead>
+        <tbody>${d.entries.map((e) => `<tr>
+          <td class="xsmall">${UI.date(e.created_at)}</td>
+          <td>${UI.esc(e.actor_name || (e.actor_role === 'system' ? 'System' : '—'))}<br><span class="actor-role">${UI.esc(e.actor_role)}</span></td>
+          <td><span class="tag">${UI.esc(e.action)}</span></td>
+          <td class="small">${UI.esc(e.summary)}${diffHtml(e.before, e.after)}</td>
+          <td class="right"><span class="hash" title="${UI.esc(e.hash)}">${UI.esc(e.hash.slice(0, 10))}…</span></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}</tbody>
+      </table></div></section>`;
+    document.getElementById('auditFilters').addEventListener('submit', (e) => {
+      e.preventDefault();
+      audit(Object.fromEntries(new FormData(e.currentTarget)));
+    });
   }
 
   route();

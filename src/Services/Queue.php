@@ -55,7 +55,7 @@ final class Queue
         return ['jobs_in_queue' => count($jobs), 'wait_minutes' => (int) ceil($minutes)];
     }
 
-    private static function jobMinutes(int $sides, int $ppm): float
+    public static function jobMinutes(int $sides, int $ppm): float
     {
         return $sides / max(1, $ppm) + self::HANDLING_MINUTES;
     }

@@ -1,0 +1,14 @@
+# Keep secrets, local data and dev tooling out of the image
+.git
+.github
+.vscode
+.idea
+.phpunit.cache
+vendor
+deploy
+config/config.php
+storage/uploads/*
+!storage/uploads/.gitkeep
+*.log
+*.tar.gz
+.env

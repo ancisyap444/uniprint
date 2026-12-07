@@ -75,6 +75,11 @@
           <h3>Your feedback</h3>
           <div id="tickets"><p class="muted small">Loading…</p></div>
         </section>
+        <section class="sheet">
+          <div class="spread"><h3>Signed-in devices</h3><button class="btn btn-ghost btn-sm" id="signOutOthers" hidden>Sign out others</button></div>
+          <p class="small muted" style="margin:.25rem 0 .75rem">Lost a phone or used a lab PC? Sign it out here; it stops working right away.</p>
+          <div id="devices"><p class="muted small">Loading…</p></div>
+        </section>
       </aside>
     </div>
   </main>
@@ -99,7 +104,7 @@
         await UI.busy(document.getElementById('meBtn'), async () => {
           try {
             const { user } = await API.patch('/api/auth/me', UI.formData(me));
-            API.setSession(API.token(), { ...API.user(), ...user });
+            API.setUser({ ...API.user(), ...user });
             UI.toast('Changes saved.', 'ok');
           } catch (err) { UI.showError(err, me); }
         });
@@ -132,14 +137,42 @@
         if (!body.rating) delete body.rating;
         await UI.busy(document.getElementById('fbBtn'), async () => {
           try {
-            await API.post('/api/feedback', body);
+            await API.post('/api/feedback', body, { idempotent: true });
             fb.reset();
             UI.toast('Feedback sent. Thank you!', 'ok');
             loadTickets();
           } catch (err) { UI.showError(err, fb); }
         });
       });
+      // ---- Signed-in devices: GET /api/auth/sessions, DELETE /api/auth/sessions[/{id}] ----
+      async function loadDevices() {
+        const { sessions } = await API.get('/api/auth/sessions');
+        document.getElementById('signOutOthers').hidden = sessions.length < 2;
+        document.getElementById('devices').innerHTML = sessions.map((s) => `
+          <div class="device">
+            <div><b>${UI.esc(s.device)}</b>${s.current ? ' <span class="chip chip-queued">This device</span>' : ''}<br>
+              <span class="xsmall muted">Active ${UI.ago(s.last_active_at)}, signed in ${UI.date(s.signed_in_at)}</span></div>
+            ${s.current ? '' : `<button class="btn btn-ghost btn-sm" data-sid="${s.id}">Sign out</button>`}
+          </div>`).join('');
+      }
+      document.getElementById('devices').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-sid]');
+        if (!btn) return;
+        await UI.busy(btn, async () => {
+          try { await API.del(`/api/auth/sessions/${btn.dataset.sid}`); UI.toast('That device was signed out.', 'ok'); loadDevices(); }
+          catch (err) { UI.showError(err); }
+        });
+      });
+      document.getElementById('signOutOthers').addEventListener('click', (e) => UI.busy(e.currentTarget, async () => {
+        try {
+          const { signed_out: n } = await API.del('/api/auth/sessions');
+          UI.toast(`Signed out ${n} other ${n === 1 ? 'device' : 'devices'}.`, 'ok');
+          loadDevices();
+        } catch (err) { UI.showError(err); }
+      }));
+
       loadTickets();
+      loadDevices().catch(() => {});
       if (location.hash === '#feedback') document.getElementById('subject').focus();
     })();
   </script>

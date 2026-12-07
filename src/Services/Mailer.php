@@ -10,20 +10,26 @@ use UniPrint\Core\Http;
 /**
  * EXTERNAL API: Brevo email.
  * POST https://api.brevo.com/v3/smtp/email  (header: api-key)  -> 201 Created
- * Every attempt is saved in email_log.
+ * Called by EmailQueue (never directly from a request). Every attempt is saved in email_log.
  */
 final class Mailer
 {
     private const ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 
-    public static function send(string $toEmail, string $toName, string $subject, string $html, string $template): bool
+    /**
+     * Sends one email.
+     * @return array{status: 'sent'|'failed'|'skipped', retryable: bool, error: ?string}
+     *   retryable = the failure may go away on its own (network error, 429, 5xx), so try again later.
+     */
+    public static function send(string $toEmail, string $toName, string $subject, string $html, string $template): array
     {
         $apiKey = (string) Config::get('brevo.api_key');
         $sender = (string) Config::get('brevo.sender_email');
 
         if ($apiKey === '' || $sender === '') {
-            self::log($toEmail, $subject, $template, 'skipped', null, 'Brevo API key or sender not configured');
-            return false;
+            $error = 'Brevo API key or sender not configured';
+            self::log($toEmail, $subject, $template, 'skipped', null, $error);
+            return ['status' => 'skipped', 'retryable' => false, 'error' => $error];
         }
 
         $res = Http::request('POST', self::ENDPOINT, ['api-key' => $apiKey], [
@@ -35,11 +41,13 @@ final class Mailer
 
         if ($res['status'] >= 200 && $res['status'] < 300) {
             self::log($toEmail, $subject, $template, 'sent', $res['json']['messageId'] ?? null, null);
-            return true;
+            return ['status' => 'sent', 'retryable' => false, 'error' => null];
         }
-        $error = $res['error'] ?? ($res['json']['message'] ?? ('HTTP ' . $res['status']));
-        self::log($toEmail, $subject, $template, 'failed', null, mb_substr((string) $error, 0, 290));
-        return false;
+        $error = mb_substr((string) ($res['error'] ?? ($res['json']['message'] ?? ('HTTP ' . $res['status']))), 0, 290);
+        self::log($toEmail, $subject, $template, 'failed', null, $error);
+        // 0 = no response (network), 429 = rate limited, 5xx = Brevo is having trouble.
+        $retryable = $res['status'] === 0 || $res['status'] === 429 || $res['status'] >= 500;
+        return ['status' => 'failed', 'retryable' => $retryable, 'error' => $error];
     }
 
     private static function log(string $to, string $subject, string $template, string $status, ?string $messageId, ?string $error): void

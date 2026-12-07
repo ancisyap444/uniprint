@@ -5,41 +5,26 @@ namespace UniPrint\Services;
 
 use UniPrint\Core\Database;
 
-/** In-app notifications and emails. Emails are sent after the response, so they never slow a request. */
+/**
+ * In-app notifications and emails.
+ * Both are written in the caller's transaction: the notification row, a live event for the
+ * student's open tabs, and the email in the outbox (EmailQueue). Nothing is sent from here.
+ */
 final class Notifier
 {
-    private static array $pendingEmails = [];
-
     public static function notify(int $userId, string $title, string $body, ?string $link = null, ?array $email = null): void
     {
-        Database::insert('notifications', [
+        $id = Database::insert('notifications', [
             'user_id' => $userId,
             'title' => $title,
             'body' => $body,
             'link' => $link,
         ]);
+        Live::publish("user:$userId", 'notification', ['id' => $id, 'title' => $title, 'body' => $body, 'link' => $link]);
+
         if ($email !== null) {
-            self::$pendingEmails[] = ['user_id' => $userId, 'title' => $title] + $email;
+            EmailQueue::enqueue($userId, $email['subject'] ?? $title, $email['html'], $email['template']);
         }
-    }
-
-    /** Called by api/index.php after the response has been prepared. */
-    public static function flush(): void
-    {
-        $emails = self::$pendingEmails;
-        self::$pendingEmails = [];
-        foreach ($emails as $e) {
-            $user = Database::one('SELECT name, email FROM users WHERE id = ?', [$e['user_id']]);
-            if ($user) {
-                Mailer::send($user['email'], $user['name'], $e['subject'] ?? $e['title'], $e['html'], $e['template']);
-            }
-        }
-    }
-
-    /** Drop queued emails (used when a transaction is rolled back). */
-    public static function discard(): void
-    {
-        self::$pendingEmails = [];
     }
 
     public static function jobEmail(array $job, string $lead, string $extra = ''): string

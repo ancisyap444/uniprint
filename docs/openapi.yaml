@@ -17,6 +17,18 @@ info:
     Sign in with `POST /api/auth/login` (`student@uniprint.local` / `UniPrint@2026`; staff:
     `staff.eng@uniprint.local`; admin: `admin@uniprint.local`), then click **Authorize** and paste the token.
 
+    **Sessions.** Sign-in returns a short-lived access token (15 min) in the body for API clients, and also
+    sets two httpOnly cookies for the web app: `up_access` (the same JWT, sent to `/api`) and `up_refresh`
+    (sent only to `/api/auth`, rotated on every `POST /api/auth/refresh`). Reusing an old refresh token
+    revokes the session. Cookie requests that change data must come from this site (Origin check).
+
+    **Idempotency-Key.** Signed-in `POST`/`PUT`/`PATCH` requests may send `Idempotency-Key: <uuid>`. A retry
+    with the same key and body gets the saved response (header `Idempotent-Replayed: true`) instead of
+    running twice. Same key + different body = `422 idempotency_key_reused`.
+
+    **Live updates.** `GET /api/stream` is a Server-Sent Events stream (`job.updated`, `queue.updated`,
+    `station.updated`, `notification`).
+
     Errors always look like `{"error": {"code": "...", "message": "...", "fields": {...}}}`.
 
 servers:
@@ -36,8 +48,10 @@ tags:
     description: Student feedback; each message is a ticket in the CRM module
   - name: Staff console
     description: Staff only; limited to the staff member's own station
+  - name: Live
+    description: Server-Sent Events for instant updates
   - name: Admin
-    description: Dashboard, stations and logs
+    description: Dashboard, stations, logs, email outbox and the audit trail
   - name: ERP
     description: Stock, sales ledger and pricing
   - name: CRM
@@ -49,6 +63,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: up_access
+      description: Set by sign-in. Used by the web app; Swagger on this site sends it automatically.
   responses:
     ValidationError:
       description: Validation failed (see error.fields)
@@ -105,6 +124,12 @@ components:
               code: too_many_attempts
               message: Too many wrong passwords. Please wait 10 minutes and try again.
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Any unique string (8-80 characters, e.g. a UUID). Retrying with the same key never runs the request twice.
+      schema: {type: string, example: 3f2b8c1e-6a0d-4c7e-9a51-2d4f7b9e0c11}
     ref:
       name: ref
       in: path
@@ -197,6 +222,38 @@ paths:
           description: OK
         '422': {$ref: '#/components/responses/ValidationError'}
 
+  /api/stations/recommend:
+    post:
+      tags: [Catalog]
+      summary: Smart station picker — when would this job be ready at each station?
+      description: |
+        Same body as `/api/quotes`. Each station gets `ready_in_minutes`, `ready_by`, `jobs_ahead`,
+        `blockers` (why it cannot print this job: closed, B&W only, not enough paper or toner), `notes`
+        (low stock, closed now) and `badges` (`recommended`, `fastest`). A rush job only waits for what
+        is printing and other rush jobs. `recommended_id` is the best eligible station.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              page_count: 6
+              detected_color_pages: [2, 5]
+              color_mode: auto
+              paper_size: A4
+              copies: 1
+      responses:
+        '200':
+          description: Ranked stations
+          content:
+            application/json:
+              example:
+                need: {total_sides: 6, total_sheets: 6, color_pages: 2, bw_pages: 4, copies: 1, paper_size: A4, rush: false}
+                recommended_id: 1
+                stations:
+                  - {id: 1, name: Library Print Hub, eligible: true, ready_in_minutes: 4, ready_by: '10:42', jobs_ahead: 1, score: 4, blockers: [], notes: [], reasons: ['9 min faster than Engineering Kiosk', '1 job ahead'], badges: [fastest, recommended]}
+                  - {id: 3, name: Arts & Sciences Express, eligible: false, ready_in_minutes: 2, ready_by: '10:40', jobs_ahead: 0, score: 2, blockers: ['Prints black & white only'], notes: [], reasons: [], badges: []}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
   /api/stats/eco:
     get:
       tags: [Catalog]
@@ -271,6 +328,106 @@ paths:
           description: OK
         '422': {$ref: '#/components/responses/ValidationError'}
 
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: New access token from the httpOnly refresh cookie (rotates the refresh token)
+      description: |
+        Uses the `up_refresh` cookie, so it works from the web app (or any client that keeps cookies).
+        Presenting a refresh token that was already rotated means it was copied: the whole session is
+        revoked and `401` is returned.
+      security: [{cookieAuth: []}]
+      responses:
+        '200':
+          description: New `up_access` cookie (and a new `up_refresh` cookie); the body has the token and user
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out — revokes the session on the server and clears the cookies
+      description: Every access token of this session stops working at once, not just when it expires.
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '204':
+          description: Signed out
+
+  /api/auth/sessions:
+    get:
+      tags: [Auth]
+      summary: Devices this account is signed in on
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                sessions:
+                  - {id: 41, device: Chrome on Windows, ip: 127.0.0.1, signed_in_at: '2026-12-08 09:12:00', last_active_at: '2026-12-08 10:30:00', current: true}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    delete:
+      tags: [Auth]
+      summary: Sign out every other device
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '200':
+          description: '{ "signed_out": 2 }'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /api/auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Sign out one device
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '204':
+          description: Signed out
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/stream:
+    get:
+      tags: [Live]
+      summary: Live updates as Server-Sent Events (text/event-stream)
+      description: |
+        Channels: `user:<your id>` (notifications), `job:<ref>` (a job you own, or one at your station),
+        `station:<id>` (your station's queue board; admins: any). Up to 5 per stream.
+
+        Events: `hello` (carries the current position as its id), then `job.updated`, `queue.updated`,
+        `station.updated`, `notification`. Each event's `data` is JSON that includes its `channel`.
+        Reconnect with the `Last-Event-ID` header (browsers do this by themselves) to get everything
+        that happened in between. On Apache/Docker a stream stays open ~25 s; on `php -S` it answers
+        at once and asks the browser to reconnect in 3 s, because that server handles one request at a time.
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters:
+        - name: channels
+          in: query
+          required: true
+          schema: {type: string, example: 'job:UP-7F3K2Q,user:15'}
+        - name: Last-Event-ID
+          in: header
+          schema: {type: integer}
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              example: |
+                id: 812
+                event: hello
+                data: {"channels":["job:UP-7F3K2Q"],"mode":"stream"}
+
+                id: 815
+                event: job.updated
+                data: {"channel":"job:UP-7F3K2Q","at":"2026-12-08 10:31:02","ref":"UP-7F3K2Q","status":"printing"}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
   /api/auth/me:
     get:
       tags: [Auth]
@@ -324,6 +481,8 @@ paths:
       tags: [Print jobs]
       summary: 'Create a print job (cash: queued now; GCash: returns a checkout_url)'
       security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -417,6 +576,7 @@ paths:
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/ref'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -445,6 +605,7 @@ paths:
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/ref'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       responses:
         '201':
           description: New job created
@@ -733,7 +894,7 @@ paths:
   /api/admin/logs:
     get:
       tags: [Admin]
-      summary: Recent API requests and emails
+      summary: Recent API requests, the email outbox (status, attempts, next retry) and the Brevo send log
       security: [{bearerAuth: []}]
       responses:
         '200':
@@ -755,10 +916,11 @@ paths:
   /api/admin/inventory/{id}/restock:
     post:
       tags: [ERP]
-      summary: Add stock to an item
+      summary: Add stock to an item (audited)
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/id'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -916,3 +1078,67 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
+
+  /api/admin/emails/{id}/retry:
+    post:
+      tags: [Admin]
+      summary: Send a failed or waiting email from the outbox again right now
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200':
+          description: The email's new status (sent, skipped or still failing)
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/admin/audit:
+    get:
+      tags: [Admin]
+      summary: Audit trail of staff/admin actions, with a fresh hash-chain verification
+      description: |
+        Append-only (database triggers refuse UPDATE/DELETE) and hash-chained: each entry's SHA-256 covers
+        the previous entry's hash, so editing or deleting any entry is detected. `chain.ok` is the result
+        of re-hashing every entry on this request.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: action
+          in: query
+          description: Prefix, e.g. `job.` or `pricing.updated`
+          schema: {type: string}
+        - name: entity
+          in: query
+          schema: {type: string, enum: [job, pricing, inventory_item, station, ticket, user, session]}
+        - name: actor
+          in: query
+          description: User id
+          schema: {type: integer}
+        - name: q
+          in: query
+          description: Search in the summary
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, default: 100, maximum: 500}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              example:
+                chain: {ok: true, checked: 128, broken_at: null, reason: null}
+                actions: [auth.login, inventory.restocked, job.printing, pricing.updated]
+                entries:
+                  - id: 128
+                    actor_name: Campus Print Admin
+                    actor_role: admin
+                    action: pricing.updated
+                    entity_type: pricing
+                    summary: 'Pricing changed: rates.A4.bw 2 -> 2.5'
+                    before: {rates: {A4: {bw: 2}}}
+                    after: {rates: {A4: {bw: 2.5}}}
+                    created_at: '2026-12-08 10:15:00'
+                    hash: 9f2c4e...
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}

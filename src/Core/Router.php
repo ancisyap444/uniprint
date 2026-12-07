@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace UniPrint\Core;
 
 use UniPrint\Middleware\AuthMiddleware;
+use UniPrint\Middleware\IdempotencyMiddleware;
+use UniPrint\Services\Audit;
 
 /** Maps "METHOD /path/{param}" to a controller method; the third argument lists the allowed roles. */
 final class Router
@@ -63,15 +65,28 @@ final class Router
 
             $request->params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
 
-            // Middleware: authentication + role authorization
+            // Middleware 1: authentication + role authorization
             if ($route['roles']) {
                 AuthMiddleware::handle($request, $route['roles']);
             }
+            Audit::setContext($request);
+
+            // Middleware 2: Idempotency-Key (replay a saved response instead of running twice)
+            $replay = IdempotencyMiddleware::before($request);
+            if ($replay !== null) {
+                return $replay;
+            }
 
             [$class, $method] = $route['handler'];
-            $result = (new $class())->$method($request);
-
-            return $result instanceof Response ? $result : Response::json($result);
+            try {
+                $result = (new $class())->$method($request);
+            } catch (\Throwable $e) {
+                IdempotencyMiddleware::release($request);
+                throw $e;
+            }
+            $response = $result instanceof Response ? $result : Response::json($result);
+            IdempotencyMiddleware::after($request, $response);
+            return $response;
         }
 
         if ($pathMatched) {

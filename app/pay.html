@@ -61,10 +61,13 @@
         <button class="btn btn-ghost btn-block" id="failBtn" style="margin-top:.5rem">Decline payment</button>
         <a class="small" href="/app/job.html?ref=${encodeURIComponent(ref)}&cancelled=1" style="display:block;text-align:center;margin-top:1rem">Go back without paying</a>`;
 
+      // One Idempotency-Key per payment attempt: if the connection drops after we pay,
+      // the retry gets the saved answer instead of paying twice.
+      const payKey = API.newKey();
       async function send(action, btn) {
         await UI.busy(btn, async () => {
           try {
-            const res = await API.post(`/api/jobs/${encodeURIComponent(ref)}/simulate-payment`, { action });
+            const res = await API.post(`/api/jobs/${encodeURIComponent(ref)}/simulate-payment`, { action }, action === 'pay' ? { idempotencyKey: payKey } : {});
             if (res.paid) {
               body.innerHTML = `<div style="text-align:center;padding:1rem 0"><div class="amount" style="color:var(--ok)">Paid</div><p class="muted" style="margin-top:.75rem">Taking you back to your job…</p></div>`;
               setTimeout(() => { location.href = `/app/job.html?ref=${ref}&new=1`; }, 1100);

@@ -16,6 +16,9 @@
     analyzing: false,
     quote: null,
     stations: [],
+    reco: null,            // smart station picker result for the current options
+    userPicked: false,     // the student chose a station by hand: stop auto-switching
+    submitKey: null,       // Idempotency-Key for "Send to printer" (kept across network retries)
     cfg: { max_upload_mb: 25, min_online_amount: 20 },
   };
 
@@ -36,25 +39,60 @@
   function renderStations() {
     const mode = form.color_mode.value;
     const current = form.querySelector('input[name="station_id"]:checked')?.value;
+    const reco = state.reco ? Object.fromEntries(state.reco.stations.map((r) => [r.id, r])) : {};
+    const usable = state.stations.filter((s) => s.accepting_jobs && (mode === 'bw' || s.color_capable) && (reco[s.id]?.eligible ?? true));
+
+    // Keep the student's own choice while it still works; otherwise take the smart pick.
     let pick = current;
-    const usable = state.stations.filter((s) => s.accepting_jobs && (mode === 'bw' || s.color_capable));
-    if (!usable.some((s) => String(s.id) === current)) {
-      pick = usable.sort((a, b) => a.wait_minutes - b.wait_minutes)[0]?.id;
+    const currentOk = usable.some((s) => String(s.id) === current);
+    if (!currentOk || (!state.userPicked && state.reco?.recommended_id)) {
+      pick = state.reco?.recommended_id && usable.some((s) => s.id === state.reco.recommended_id)
+        ? state.reco.recommended_id
+        : usable.slice().sort((a, b) => a.wait_minutes - b.wait_minutes)[0]?.id;
     }
+
     $('stations').innerHTML = state.stations.map((s) => {
+      const r = reco[s.id];
       const colorBlocked = mode !== 'bw' && !s.color_capable;
-      const disabled = !s.accepting_jobs || colorBlocked;
-      const why = !s.accepting_jobs ? (UI.STATUS_LABELS[s.status] + (s.status_note ? ': ' + s.status_note : '')) : colorBlocked ? 'Black & white only' : s.location;
+      const disabled = !s.accepting_jobs || colorBlocked || (r && !r.eligible);
+      const why = !s.accepting_jobs ? (UI.STATUS_LABELS[s.status] + (s.status_note ? ': ' + s.status_note : ''))
+        : colorBlocked ? 'Black & white only'
+        : r && !r.eligible ? r.blockers.join(', ')
+        : r ? [...r.reasons, ...r.notes].join(' · ') || s.location
+        : s.location;
       const bars = Math.min(5, s.jobs_in_queue);
+      const badges = r ? r.badges.filter((b) => b === 'recommended' || (b === 'fastest' && !r.badges.includes('recommended'))) : [];
+      const minutes = r ? r.ready_in_minutes : s.wait_minutes;
       return `
-        <label class="station-opt ${disabled ? 'is-closed' : ''}">
+        <label class="station-opt ${disabled ? 'is-closed' : ''} ${badges.includes('recommended') ? 'is-best' : ''}">
           <input type="radio" name="station_id" value="${s.id}" ${String(s.id) === String(pick) ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
           <span class="radio" aria-hidden="true"></span>
-          <span><b>${UI.esc(s.name)}</b><br><span class="xsmall muted">${UI.esc(why)}</span>
+          <span><b>${UI.esc(s.name)}</b>${badges.map((b) => ` <span class="pick-badge ${b}">${b === 'recommended' ? 'Best pick' : 'Fastest'}</span>`).join('')}<br><span class="xsmall muted">${UI.esc(why)}</span>
             <span class="load ${s.jobs_in_queue >= 4 ? 'busy' : ''}" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= bars ? 'on' : ''}"></i>`).join('')}</span></span>
-          <span class="wait">${disabled ? '' : `<b>${s.wait_minutes}<span class="xsmall"> min</span></b><span class="xsmall muted">${s.jobs_in_queue} in line</span>`}</span>
+          <span class="wait">${disabled ? '' : r
+            ? (minutes >= 90   // a long wait (e.g. the station is closed) reads better as a clock time
+              ? `<b>${UI.esc(r.ready_by)}</b><span class="xsmall muted">ready at</span>`
+              : `<b>${minutes}<span class="xsmall"> min</span></b><span class="xsmall muted">ready ~${UI.esc(r.ready_by)}</span>`)
+            : `<b>${minutes}<span class="xsmall"> min</span></b><span class="xsmall muted">${s.jobs_in_queue} in line</span>`}</span>
         </label>`;
     }).join('');
+  }
+
+  // A tap on a station means "I want this one": stop moving the selection for them.
+  $('stations').addEventListener('change', (e) => { if (e.target.name === 'station_id') state.userPicked = true; });
+
+  // ------------------------------------------------------------ smart station picker
+  // POST /api/stations/recommend: when would THIS job be ready at each station, and which can print it?
+  let recoSeq = 0;
+  async function fetchReco() {
+    if (!state.pageCount) return;
+    const seq = ++recoSeq;
+    try {
+      const reco = await API.post('/api/stations/recommend', optionsBody());
+      if (seq !== recoSeq) return;
+      state.reco = reco;
+      renderStations();
+    } catch { /* keep the plain list */ }
   }
 
   // ------------------------------------------------------------ file handling
@@ -304,27 +342,33 @@
     quoteTimer = setTimeout(fetchQuote, 220);
   }
 
+  /** The print options, as /api/quotes and /api/stations/recommend expect them. */
+  function optionsBody() {
+    return {
+      page_count: state.pageCount,
+      page_range: $('pageRange').value.trim(),
+      detected_color_pages: [...state.detected],
+      copies: Number(form.copies.value || 1),
+      paper_size: form.paper_size.value,
+      color_mode: form.color_mode.value,
+      duplex: form.duplex.checked,
+      binding: form.binding.value,
+      rush: form.rush.checked,
+    };
+  }
+
   async function fetchQuote() {
     if (!state.pageCount) return;
     const seq = ++quoteSeq;
     const field = $('pageRange').closest('.field');
     try {
-      const { quote } = await API.post('/api/quotes', {
-        page_count: state.pageCount,
-        page_range: $('pageRange').value.trim(),
-        detected_color_pages: [...state.detected],
-        copies: Number(form.copies.value || 1),
-        paper_size: form.paper_size.value,
-        color_mode: form.color_mode.value,
-        duplex: form.duplex.checked,
-        binding: form.binding.value,
-        rush: form.rush.checked,
-      });
+      const { quote } = await API.post('/api/quotes', optionsBody());
       if (seq !== quoteSeq) return;
       field.classList.remove('has-error');
       field.querySelector('.field-error')?.remove();
       state.quote = quote;
       renderReceipt(quote);
+      fetchReco();
     } catch (err) {
       if (seq !== quoteSeq) return;
       if (err.fields?.page_range) {
@@ -384,9 +428,12 @@
       payment_method: form.payment_method.value,
       notes: form.notes.value.trim(),
     };
+    // Same key for every retry of THIS submission: if the network drops after the server
+    // created the job, the retry gets that job back instead of creating a second one.
+    state.submitKey = state.submitKey || API.newKey();
     await UI.busy($('submitBtn'), async () => {
       try {
-        const { job, next } = await API.post('/api/jobs', body);
+        const { job, next } = await API.post('/api/jobs', body, { idempotencyKey: state.submitKey });
         if (next?.checkout_url) {
           location.href = next.checkout_url;          // GCash: go pay
         } else if (next?.error) {
@@ -396,6 +443,7 @@
           location.href = `/app/job.html?ref=${job.ref}&new=1`;
         }
       } catch (err) {
+        if (err.status !== 0) state.submitKey = null; // the server answered: a changed form gets a new key
         UI.showError(err, form);
         if (err.status === 409) loadStations();     // a station may have closed meanwhile
       }
@@ -408,5 +456,5 @@
   }).catch(() => {});
 
   loadStations();
-  UI.poll(loadStations, 30000);
+  UI.poll(() => { loadStations(); fetchReco(); }, 30000);
 })();

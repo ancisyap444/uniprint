@@ -136,6 +136,22 @@ final class Jobs
 
             Database::update('print_jobs', $update, 'id = ?', [$job['id']]);
             self::event((int) $job['id'], $to, $note, $actorId);
+            Live::jobChanged($job, $to);
+
+            // Audit trail: everything staff, admins and the system do to a job, plus every refund.
+            $refunded = isset($update['payment_status']) && in_array($update['payment_status'], ['refunded', 'refund_due'], true);
+            if (Audit::actorRole() !== 'student' || $refunded) {
+                Audit::record(
+                    $refunded ? 'job.refunded' : 'job.' . $to,
+                    'job',
+                    $job['ref'],
+                    sprintf('%s: %s -> %s%s%s', $job['ref'], $from, $to,
+                        $refunded ? sprintf(' (₱%s %s)', number_format((float) $job['amount'], 2), $update['payment_status']) : '',
+                        !empty($opts['reason']) ? ' — ' . $opts['reason'] : ''),
+                    ['status' => $from, 'payment_status' => $job['payment_status']],
+                    ['status' => $to, 'payment_status' => $update['payment_status'] ?? $job['payment_status']]
+                );
+            }
 
             $fresh = self::findById((int) $job['id']);
             self::notifyStudent($fresh, $to);

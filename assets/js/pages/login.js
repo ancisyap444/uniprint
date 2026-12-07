@@ -12,14 +12,14 @@
   if (next) document.getElementById('registerLink').href = '/register.html?next=' + encodeURIComponent(next);
 
   // Already signed in? Go straight in.
-  if (API.token() && API.user() && !params.get('expired')) {
+  if (API.user() && !params.get('expired')) {
     location.href = next || UI.homeFor(API.user().role);
     return;
   }
 
-  /** After any successful sign-in: store the token + user, then go to the right page. */
+  /** After any successful sign-in: the server set the httpOnly session cookies; remember who we are. */
   function finish(session) {
-    API.setSession(session.token, session.user);
+    API.setUser(session.user);
     const target = next && session.user.role === 'student' ? next : UI.homeFor(session.user.role);
     location.href = target;
   }

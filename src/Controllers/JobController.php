@@ -10,6 +10,7 @@ use UniPrint\Core\Request;
 use UniPrint\Core\Response;
 use UniPrint\Core\Validator;
 use UniPrint\Services\Jobs;
+use UniPrint\Services\Live;
 use UniPrint\Services\Payments;
 use UniPrint\Services\Pricing;
 use UniPrint\Services\QrService;
@@ -119,6 +120,8 @@ final class JobController
             Jobs::event($id, 'submitted', $method === 'cash' ? 'Pay in cash at pickup' : 'Waiting for GCash payment', $userId);
             if ($method === 'cash') {
                 Jobs::transition(Jobs::findById($id), 'queued', $userId);
+            } else {
+                Live::jobChanged(Jobs::findById($id), 'pending_payment');   // shows up as "waiting for payment" on the board
             }
             return $id;
         });

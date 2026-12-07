@@ -31,6 +31,12 @@ final class Database
         return self::$pdo;
     }
 
+    /** Drop the connection so the next query reconnects (long-running worker after a DB restart). */
+    public static function reset(): void
+    {
+        self::$pdo = null;
+    }
+
     public static function query(string $sql, array $params = []): PDOStatement
     {
         $stmt = self::pdo()->prepare($sql);

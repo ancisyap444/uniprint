@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Unit + end-to-end API tests
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    env:
+      UNIPRINT_DB_HOST: 127.0.0.1
+      UNIPRINT_DB_USER: root
+      UNIPRINT_DB_PASS: root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, curl, mbstring, fileinfo
+          coverage: none
+          tools: composer
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Lint (php -l)
+        run: find api src database tests worker.php cron.php router.php -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Unit tests (PHPUnit)
+        run: vendor/bin/phpunit
+
+      - name: End-to-end API tests (real server + database)
+        run: php tests/run.php

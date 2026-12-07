@@ -9,9 +9,12 @@ use UniPrint\Core\Jwt;
 use UniPrint\Core\Request;
 use UniPrint\Core\Response;
 use UniPrint\Core\Validator;
+use UniPrint\Middleware\AuthMiddleware;
+use UniPrint\Services\Audit;
 use UniPrint\Services\GoogleAuth;
+use UniPrint\Services\Sessions;
 
-/** /api/auth/* — register, login (all roles), Google sign-in, current user. */
+/** /api/auth/* — register, login (all roles), Google sign-in, refresh, logout, current user, signed-in devices. */
 final class AuthController
 {
     private const MAX_FAILED = 5;
@@ -43,7 +46,7 @@ final class AuthController
             'last_login_at' => date('Y-m-d H:i:s'),
         ]);
 
-        return Response::created($this->session($id));
+        return $this->session($id, $r, 201);
     }
 
     /** POST /api/auth/login  -> 200 { token, user }  |  401 wrong password  |  429 locked */
@@ -73,7 +76,7 @@ final class AuthController
 
         Database::query('DELETE FROM login_attempts WHERE identifier = ? AND ip = ?', [$email, $ip]);
         Database::update('users', ['last_login_at' => date('Y-m-d H:i:s')], 'id = ?', [$user['id']]);
-        return Response::json($this->session((int) $user['id']));
+        return $this->session((int) $user['id'], $r);
     }
 
     /** POST /api/auth/google  { credential }  -> 200 { token, user } */
@@ -99,7 +102,7 @@ final class AuthController
                 'last_login_at' => date('Y-m-d H:i:s'),
             ]);
         }
-        return Response::json($this->session($id));
+        return $this->session($id, $r);
     }
 
     /** GET /api/auth/me */
@@ -126,16 +129,78 @@ final class AuthController
         return ['user' => self::userById($r->userId())];
     }
 
-    private function session(int $userId): array
+    /** POST /api/auth/refresh — uses the httpOnly refresh cookie; returns a new access token and rotates the refresh token. */
+    public function refresh(Request $r): Response
+    {
+        AuthMiddleware::checkOrigin($r);
+        return Sessions::refresh($r);
+    }
+
+    /** POST /api/auth/logout — ends this session on the server and clears the cookies. */
+    public function logout(Request $r): Response
+    {
+        $sid = null;
+        $bearer = $r->bearerToken();
+        $token = $bearer ?? $r->cookie(Sessions::ACCESS_COOKIE);
+        if ($bearer === null) {
+            AuthMiddleware::checkOrigin($r);
+        }
+        if ($token !== null) {
+            try {
+                $sid = (int) (Jwt::decode($token)['sid'] ?? 0) ?: null;
+            } catch (ApiException) {
+                // expired access token: use the refresh cookie below
+            }
+        }
+        $refresh = $r->cookie(Sessions::REFRESH_COOKIE);
+        if ($sid === null && $refresh !== null) {
+            $hash = hash('sha256', $refresh);
+            $sid = (int) Database::value('SELECT id FROM auth_sessions WHERE token_hash = ? OR prev_token_hash = ?', [$hash, $hash]) ?: null;
+        }
+        if ($sid !== null) {
+            Sessions::revoke($sid, 'logout');
+        }
+        return Sessions::clearCookies(Response::noContent(), $r);
+    }
+
+    /** GET /api/auth/sessions — the devices this account is signed in on. */
+    public function sessions(Request $r): array
+    {
+        return ['sessions' => Sessions::listFor($r->userId(), (int) ($r->user['sid'] ?? 0))];
+    }
+
+    /** DELETE /api/auth/sessions/{id} — sign out one device. */
+    public function revokeSession(Request $r): Response
+    {
+        $id = (int) $r->params['id'];
+        $owner = Database::value('SELECT user_id FROM auth_sessions WHERE id = ? AND revoked_at IS NULL', [$id]);
+        if ((int) $owner !== $r->userId()) {
+            throw ApiException::notFound('No active session with that id.');
+        }
+        Sessions::revoke($id, 'signed_out_remotely');
+        return Response::noContent();
+    }
+
+    /** DELETE /api/auth/sessions — sign out every OTHER device. */
+    public function revokeOtherSessions(Request $r): array
+    {
+        $n = Database::update(
+            'auth_sessions',
+            ['revoked_at' => date('Y-m-d H:i:s'), 'revoke_reason' => 'signed_out_remotely'],
+            'user_id = ? AND id <> ? AND revoked_at IS NULL',
+            [$r->userId(), (int) ($r->user['sid'] ?? 0)]
+        );
+        return ['signed_out' => $n];
+    }
+
+    /** Starts a session: httpOnly cookies for the browser, and the token in the body for API clients. */
+    private function session(int $userId, Request $r, int $status = 200): Response
     {
         $user = self::userById($userId);
-        $token = Jwt::encode([
-            'sub' => $user['id'],
-            'role' => $user['role'],
-            'name' => $user['name'],
-            'station_id' => $user['station_id'],
-        ]);
-        return ['token' => $token, 'token_type' => 'Bearer', 'user' => $user];
+        if ($user['role'] !== 'student') {
+            Audit::record('auth.login', 'user', $user['id'], "{$user['role']} {$user['email']} signed in", null, null, $user['id'], $user['role']);
+        }
+        return Sessions::start($user, $r, $status);
     }
 
     public static function userById(int $id): ?array

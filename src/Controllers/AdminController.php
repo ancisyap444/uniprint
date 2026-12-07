@@ -7,8 +7,11 @@ use UniPrint\Core\ApiException;
 use UniPrint\Core\Database;
 use UniPrint\Core\Request;
 use UniPrint\Core\Validator;
+use UniPrint\Services\Audit;
+use UniPrint\Services\EmailQueue;
 use UniPrint\Services\Erp;
 use UniPrint\Services\Jobs;
+use UniPrint\Services\Live;
 use UniPrint\Services\Notifier;
 use UniPrint\Services\Pricing;
 use UniPrint\Services\Settings;
@@ -160,10 +163,18 @@ final class AdminController
     public function updateItem(Request $r): array
     {
         $d = Validator::check($r->body(), ['reorder_level' => 'required|int|min:0|max:1000000']);
-        if (!Database::update('inventory_items', $d, 'id = ?', [(int) $r->params['id']]) && !Database::value('SELECT 1 FROM inventory_items WHERE id = ?', [(int) $r->params['id']])) {
+        $id = (int) $r->params['id'];
+        $before = Database::one('SELECT * FROM inventory_items WHERE id = ?', [$id]);
+        if (!$before) {
             throw ApiException::notFound('Inventory item not found.');
         }
-        return ['item' => Database::one('SELECT * FROM inventory_items WHERE id = ?', [(int) $r->params['id']])];
+        Database::update('inventory_items', $d, 'id = ?', [$id]);
+        if ((int) $before['reorder_level'] !== $d['reorder_level']) {
+            Audit::record('inventory.reorder_level', 'inventory_item', $id,
+                "{$before['sku']} reorder level {$before['reorder_level']} -> {$d['reorder_level']}",
+                ['reorder_level' => (int) $before['reorder_level']], ['reorder_level' => $d['reorder_level']]);
+        }
+        return ['item' => Database::one('SELECT * FROM inventory_items WHERE id = ?', [$id])];
     }
 
     // ------------------------------------------------------------ ERP: sales ledger
@@ -220,7 +231,8 @@ final class AdminController
         if ($errors) {
             throw ApiException::validation($errors);
         }
-        Database::transaction(function () use ($b, $feeKeys) {
+        $before = ['rates' => Pricing::rates(), 'fees' => Pricing::fees()];
+        Database::transaction(function () use ($b, $feeKeys, $before) {
             foreach (($b['rates'] ?? []) as $size => $pair) {
                 foreach (['bw', 'color'] as $c) {
                     if (isset($pair[$c])) {
@@ -234,6 +246,11 @@ final class AdminController
             }
             foreach (($b['fees'] ?? []) as $k => $v) {
                 Settings::set($feeKeys[$k], (string) $v);
+            }
+            $after = ['rates' => Pricing::rates(), 'fees' => Pricing::fees()];
+            $changes = self::diff($before, $after);
+            if ($changes) {
+                Audit::record('pricing.updated', 'pricing', null, 'Pricing changed: ' . implode(', ', $changes), $before, $after);
             }
         });
         return ['rates' => Pricing::rates(), 'fees' => Pricing::fees()];
@@ -349,6 +366,9 @@ final class AdminController
                 . nl2br(htmlspecialchars($ticket['message'])) . '</blockquote><p style="margin:0 0 6px;color:#5D6474">Our reply:</p><p style="line-height:1.55">'
                 . nl2br(htmlspecialchars($d['reply'])) . '</p>',
         ]);
+        Audit::record('ticket.replied', 'ticket', $ticket['id'],
+            "Replied to ticket #{$ticket['id']} \"{$ticket['subject']}\" (" . ($d['status'] ?? 'replied') . ')',
+            ['status' => $ticket['status']], ['status' => $d['status'] ?? 'replied', 'reply' => mb_substr($d['reply'], 0, 500)]);
         return ['ticket' => Database::one('SELECT * FROM feedback_tickets WHERE id = ?', [$ticket['id']])];
     }
 
@@ -374,7 +394,8 @@ final class AdminController
             'pages_per_minute' => 'int|min:1|max:200',
         ]);
         $id = (int) $r->params['id'];
-        if (!Database::value('SELECT 1 FROM stations WHERE id = ?', [$id])) {
+        $before = Database::one('SELECT * FROM stations WHERE id = ?', [$id]);
+        if (!$before) {
             throw ApiException::notFound('Station not found.');
         }
         if (isset($d['color_capable'])) {
@@ -382,17 +403,109 @@ final class AdminController
         }
         if ($d) {
             Database::update('stations', $d, 'id = ?', [$id]);
+            self::stationChanged($before, $d);
         }
         return ['station' => CatalogController::presentStation(Database::one('SELECT * FROM stations WHERE id = ?', [$id]))];
     }
 
-    /** GET /api/admin/logs — recent API requests and emails (great for demonstrating the API live). */
+    /** Audit + live event for a station edit (also used by the staff console). */
+    public static function stationChanged(array $before, array $changes): void
+    {
+        $old = array_intersect_key($before, $changes);
+        $diff = array_filter($changes, fn ($v, $k) => (string) $v !== (string) ($old[$k] ?? ''), ARRAY_FILTER_USE_BOTH);
+        if (!$diff) {
+            return;
+        }
+        $desc = implode(', ', array_map(fn ($k) => "$k " . ($old[$k] ?? '—') . ' -> ' . $diff[$k], array_keys($diff)));
+        Audit::record('station.updated', 'station', $before['id'], "{$before['name']}: $desc", array_intersect_key($old, $diff), $diff);
+        Live::publish('station:' . $before['id'], 'station.updated', $diff);
+    }
+
+    /** GET /api/admin/logs — recent API requests, the email outbox and the Brevo send log. */
     public function logs(Request $r): array
     {
         return [
             'requests' => Database::all('SELECT id, method, path, status_code, user_id, duration_ms, created_at FROM request_log ORDER BY id DESC LIMIT 60'),
             'emails' => Database::all('SELECT id, to_email, subject, template, status, error, created_at FROM email_log ORDER BY id DESC LIMIT 40'),
+            'email_queue' => [
+                'stats' => EmailQueue::stats(),
+                'items' => Database::all(
+                    "SELECT id, to_email, subject, template, status, attempts, max_attempts, next_attempt_at, last_error, sent_at, created_at
+                       FROM email_queue ORDER BY (status IN ('pending','sending','failed')) DESC, id DESC LIMIT 30"
+                ),
+            ],
         ];
+    }
+
+    /** POST /api/admin/emails/{id}/retry — send a failed or waiting email again right away. */
+    public function retryEmail(Request $r): array
+    {
+        $id = (int) $r->params['id'];
+        if (!EmailQueue::retryNow($id)) {
+            throw ApiException::conflict('Only failed or waiting emails can be retried.');
+        }
+        $result = EmailQueue::work(5);
+        return ['retried' => $id, 'result' => $result, 'email' => Database::one('SELECT id, status, attempts, last_error, sent_at FROM email_queue WHERE id = ?', [$id])];
+    }
+
+    /**
+     * GET /api/admin/audit?action=&actor=&entity=&q=&limit=
+     * The audit trail, newest first, plus a fresh verification of the hash chain.
+     */
+    public function audit(Request $r): array
+    {
+        $where = ['1=1'];
+        $args = [];
+        if (!empty($r->query['action'])) {
+            $where[] = 'a.action LIKE ?';
+            $args[] = str_replace(['%', '_'], ['\%', '\_'], (string) $r->query['action']) . '%';
+        }
+        if (!empty($r->query['actor'])) {
+            $where[] = 'a.actor_user_id = ?';
+            $args[] = (int) $r->query['actor'];
+        }
+        if (!empty($r->query['entity'])) {
+            $where[] = 'a.entity_type = ?';
+            $args[] = (string) $r->query['entity'];
+        }
+        if (!empty($r->query['q'])) {
+            $where[] = 'a.summary LIKE ?';
+            $args[] = '%' . str_replace(['%', '_'], ['\%', '\_'], (string) $r->query['q']) . '%';
+        }
+        $limit = max(1, min(500, (int) ($r->query['limit'] ?? 100)));
+        $rows = Database::all(
+            'SELECT a.id, a.actor_user_id, a.actor_role, u.name AS actor_name, a.action, a.entity_type, a.entity_id,
+                    a.summary, a.before_json, a.after_json, a.ip, a.created_at, a.hash
+               FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id
+              WHERE ' . implode(' AND ', $where) . " ORDER BY a.id DESC LIMIT $limit",
+            $args
+        );
+        foreach ($rows as &$row) {
+            $row['before'] = $row['before_json'] !== null ? json_decode($row['before_json'], true) : null;
+            $row['after'] = $row['after_json'] !== null ? json_decode($row['after_json'], true) : null;
+            unset($row['before_json'], $row['after_json']);
+        }
+        return [
+            'chain' => Audit::verify(),
+            'actions' => array_column(Database::all('SELECT DISTINCT action FROM audit_log ORDER BY action'), 'action'),
+            'entries' => $rows,
+        ];
+    }
+
+    /** "rates.A4.bw 2 -> 2.5" for every value that changed between two nested arrays. */
+    private static function diff(array $before, array $after, string $prefix = ''): array
+    {
+        $out = [];
+        foreach ($after as $k => $v) {
+            $key = $prefix === '' ? (string) $k : "$prefix.$k";
+            $old = $before[$k] ?? null;
+            if (is_array($v)) {
+                $out = [...$out, ...self::diff(is_array($old) ? $old : [], $v, $key)];
+            } elseif ((string) $old !== (string) $v) {
+                $out[] = "$key " . ($old ?? '—') . " -> $v";
+            }
+        }
+        return $out;
     }
 
     private function date(string $value): string

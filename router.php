@@ -10,7 +10,9 @@ if (preg_match('#^/api(/|$)#', $path)) {
     return true;
 }
 
-if (preg_match('#^/(src|config|storage|database|tests)(/|$)#', $path) || preg_match('#/\.#', $path)) {
+if (preg_match('#^/(src|config|storage|database|tests|vendor|docker)(/|$)#', $path)
+    || preg_match('#/\.#', $path)
+    || preg_match('#^/(composer\.(json|lock)|phpunit\.xml\.dist|Dockerfile|docker-compose\.yml|[^/]+\.md)$#', $path)) {
     http_response_code(403);
     echo 'Forbidden';
     return true;

@@ -13,6 +13,7 @@ use UniPrint\Controllers\FileController;
 use UniPrint\Controllers\JobController;
 use UniPrint\Controllers\NotificationController;
 use UniPrint\Controllers\StaffController;
+use UniPrint\Controllers\StreamController;
 use UniPrint\Core\Router;
 
 $router = new Router();
@@ -27,14 +28,23 @@ $router->get('/api/config',          [CatalogController::class, 'config']);
 $router->get('/api/stations',        [CatalogController::class, 'stations']);
 $router->get('/api/pricing',         [CatalogController::class, 'pricing']);
 $router->post('/api/quotes',         [CatalogController::class, 'quote']);
+$router->post('/api/stations/recommend', [CatalogController::class, 'recommend']);
 $router->get('/api/stats/eco',       [CatalogController::class, 'eco']);
 
-// ---- Authentication -----------------------------------------------------
+// ---- Authentication (httpOnly cookies for the web app, Bearer for API clients) ----
 $router->post('/api/auth/register',  [AuthController::class, 'register']);
 $router->post('/api/auth/login',     [AuthController::class, 'login']);
 $router->post('/api/auth/google',    [AuthController::class, 'google']);
+$router->post('/api/auth/refresh',   [AuthController::class, 'refresh']);
+$router->post('/api/auth/logout',    [AuthController::class, 'logout']);
 $router->get('/api/auth/me',         [AuthController::class, 'me'], $any);
 $router->patch('/api/auth/me',       [AuthController::class, 'updateMe'], $any);
+$router->get('/api/auth/sessions',   [AuthController::class, 'sessions'], $any);
+$router->delete('/api/auth/sessions', [AuthController::class, 'revokeOtherSessions'], $any);
+$router->delete('/api/auth/sessions/{id}', [AuthController::class, 'revokeSession'], $any);
+
+// ---- Live updates (Server-Sent Events) ----------------------------------
+$router->get('/api/stream',          [StreamController::class, 'stream'], $any);
 
 // ---- Student: files, jobs, payments ------------------------------------
 $router->post('/api/files',                        [FileController::class, 'upload'], $student);
@@ -77,5 +87,7 @@ $router->post('/api/admin/tickets/{id}/reply',     [AdminController::class, 'rep
 $router->get('/api/admin/stations',                [AdminController::class, 'stations'], $admin);
 $router->patch('/api/admin/stations/{id}',         [AdminController::class, 'updateStation'], $admin);
 $router->get('/api/admin/logs',                    [AdminController::class, 'logs'], $admin);
+$router->post('/api/admin/emails/{id}/retry',      [AdminController::class, 'retryEmail'], $admin);
+$router->get('/api/admin/audit',                   [AdminController::class, 'audit'], $admin);
 
 return $router;

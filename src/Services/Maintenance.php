@@ -6,8 +6,8 @@ namespace UniPrint\Services;
 use UniPrint\Core\Database;
 
 /**
- * Housekeeping (at most once a minute, or from cron.php): cancels unpaid GCash jobs (30 min),
- * marks unclaimed jobs (3 days) and deletes old files (24 h).
+ * Housekeeping (at most once a minute, or from cron.php / worker.php): cancels unpaid GCash jobs
+ * (30 min), marks unclaimed jobs (3 days), deletes old files (24 h) and trims old log rows.
  */
 final class Maintenance
 {
@@ -24,6 +24,7 @@ final class Maintenance
     public static function run(): array
     {
         $report = ['expired' => 0, 'unclaimed' => 0, 'files_deleted' => 0];
+        Audit::asSystem();   // these changes are made by the system, not by whoever's request triggered the run
 
         $expired = Database::all(
             "SELECT ref FROM print_jobs WHERE status = 'pending_payment' AND created_at < NOW() - INTERVAL 30 MINUTE"
@@ -69,6 +70,10 @@ final class Maintenance
 
         Database::query('DELETE FROM request_log WHERE created_at < NOW() - INTERVAL 14 DAY');
         Database::query('DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY');
+        Database::query('DELETE FROM idempotency_keys WHERE created_at < NOW() - INTERVAL 24 HOUR');
+        Database::query('DELETE FROM live_events WHERE created_at < NOW() - INTERVAL 1 HOUR');
+        Database::query("DELETE FROM email_queue WHERE status IN ('sent','skipped') AND created_at < NOW() - INTERVAL 14 DAY");
+        Database::query('DELETE FROM auth_sessions WHERE expires_at < NOW() - INTERVAL 7 DAY OR revoked_at < NOW() - INTERVAL 30 DAY');
         return $report;
     }
 }
