@@ -190,7 +190,5 @@ Dockerfile, docker-compose.yml, .github/workflows/ci.yml
 ## Team
 **[Francis Vernard Yap](https://github.com/ancisyap444) · David Anthony Yap · Vinzem Acabo**
 
-**Francis Vernard Yap · David Anthony Yap · Vinzem Acabo**
-Instructor: Khent Dela Paz · IT 3206N Integrative Programming, University of San Carlos
 
 **My role:** I designed and built the REST API, database, and the staff/admin consoles.
